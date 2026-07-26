@@ -39,7 +39,7 @@ jobs:
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
-          password: ${{ secrets.TOKEN_GH }}
+          password: ${{ secrets.GHTOKEN }}
 
       - name: Extract Docker metadata
         id: meta

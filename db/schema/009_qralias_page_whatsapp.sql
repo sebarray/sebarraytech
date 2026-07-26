@@ -1,0 +1,2 @@
+ALTER TABLE qralias_pages
+ADD COLUMN IF NOT EXISTS whatsapp_phone TEXT NOT NULL DEFAULT '';

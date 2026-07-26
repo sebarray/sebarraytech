@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR Alias - Panel</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="theme-dark dashboard-screen" data-product="qralias" data-token-key="qralias:token" data-login-path="/qralias/login">
+  <header class="topbar">
+    <a class="brand" href="/">Sebarray Tech</a>
+    <nav class="nav">
+      <a href="/qralias">QR Alias</a>
+      <a href="/menu">Menu</a>
+      <button class="nav-button" id="logout" type="button">Salir</button>
+    </nav>
+  </header>
+
+  <main class="dashboard-shell">
+    <section class="dashboard-heading">
+      <div>
+        <p class="eyebrow">QR Alias</p>
+        <h1>Panel de usuario</h1>
+        <p class="lead compact">Crea paginas publicas y comparte links para tus alias.</p>
+      </div>
+      <p class="dashboard-user" id="user-email">Cargando usuario...</p>
+    </section>
+
+    <section class="dashboard-grid">
+      <form class="dashboard-form" id="page-form">
+        <h2>Nueva pagina</h2>
+        <div class="field-group">
+          <label for="title">Titulo</label>
+          <input id="title" name="title" required placeholder="Mis alias">
+        </div>
+        <div class="field-group">
+          <label for="description">Descripcion</label>
+          <input id="description" name="description" placeholder="Formas de pago">
+        </div>
+        <p class="auth-message" id="form-message" role="status" aria-live="polite"></p>
+        <button class="button primary full" type="submit">Crear pagina</button>
+      </form>
+
+      <section class="dashboard-list-section" aria-labelledby="pages-title">
+        <div class="dashboard-section-head">
+          <h2 id="pages-title">Paginas</h2>
+          <button class="button quiet" id="refresh-pages" type="button">Actualizar</button>
+        </div>
+        <p class="dashboard-state" id="pages-state">Cargando paginas...</p>
+        <div class="dashboard-list" id="pages-list"></div>
+      </section>
+    </section>
+  </main>
+
+  <script>
+    const tokenKey = document.body.dataset.tokenKey;
+    const loginPath = document.body.dataset.loginPath;
+    const token = localStorage.getItem(tokenKey);
+    const pagesList = document.querySelector("#pages-list");
+    const pagesState = document.querySelector("#pages-state");
+    const formMessage = document.querySelector("#form-message");
+
+    if (!token) {
+      window.location.assign(`${loginPath}?next=${encodeURIComponent(window.location.pathname)}`);
+    }
+
+    function headers() {
+      return {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      };
+    }
+
+    function logout() {
+      localStorage.removeItem(tokenKey);
+      window.location.assign(loginPath);
+    }
+
+    async function request(path, options = {}) {
+      const response = await fetch(path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+      if (response.status === 401) {
+        logout();
+        return null;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || "request_error");
+      }
+      return data;
+    }
+
+    function renderPages(pages) {
+      pagesList.innerHTML = "";
+      if (!pages.length) {
+        pagesState.textContent = "Todavia no creaste paginas.";
+        pagesState.className = "dashboard-state empty-state";
+        return;
+      }
+
+      pagesState.textContent = "";
+      pagesState.className = "dashboard-state";
+      pages.forEach((page) => {
+        const link = `${window.location.origin}/qralias/${page.public_id}`;
+        const item = document.createElement("article");
+        item.className = "dashboard-row";
+        item.innerHTML = `
+          <div>
+            <h3>${page.title}</h3>
+            <p>${page.description || "Sin descripcion"}</p>
+            <a href="/qralias/${page.public_id}" target="_blank" rel="noreferrer">${link}</a>
+          </div>
+          <span>${page.active ? "Activa" : "Inactiva"}</span>
+        `;
+        pagesList.appendChild(item);
+      });
+    }
+
+    async function load() {
+      pagesState.textContent = "Cargando paginas...";
+      pagesState.className = "dashboard-state";
+      try {
+        const me = await request("/qralias/api/user/me");
+        if (me) {
+          document.querySelector("#user-email").textContent = me.email;
+        }
+        const data = await request("/qralias/api/user/pages");
+        if (data) {
+          renderPages(data.pages || []);
+        }
+      } catch (error) {
+        pagesState.textContent = "No pudimos cargar tus paginas.";
+        pagesState.className = "dashboard-state error-state";
+      }
+    }
+
+    if (token) {
+      document.querySelector("#page-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        formMessage.textContent = "";
+        formMessage.className = "auth-message";
+
+        try {
+          await request("/qralias/api/user/pages", {
+            method: "POST",
+            body: JSON.stringify({
+              title: String(formData.get("title") || "").trim(),
+              description: String(formData.get("description") || "").trim()
+            })
+          });
+        } catch (error) {
+          formMessage.textContent = "No pudimos crear la pagina.";
+          formMessage.classList.add("error");
+          return;
+        }
+
+        form.reset();
+        formMessage.textContent = "Pagina creada.";
+        formMessage.className = "auth-message success";
+        void load();
+      });
+
+      document.querySelector("#refresh-pages").addEventListener("click", load);
+      document.querySelector("#logout").addEventListener("click", logout);
+      load();
+    }
+  </script>
+</body>
+</html>

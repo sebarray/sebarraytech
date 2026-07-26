@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Page.Title}} - QR Alias</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="public-body">
+  <main class="public-shell">
+    <section class="public-heading">
+      <p class="eyebrow">QR Alias</p>
+      <h1>{{.Page.Title}}</h1>
+      {{if .Page.Description}}<p class="lead compact">{{.Page.Description}}</p>{{end}}
+    </section>
+
+    <section class="list">
+      {{range .Aliases}}
+      <article class="alias-row">
+        <div>
+          <h2>{{.Label}}</h2>
+          <p>{{.CopyValue}}</p>
+        </div>
+        <div class="row-actions">
+          <button class="icon-button copy-button" type="button" data-copy="{{.CopyValue}}" title="Copiar">Copiar</button>
+          {{if .DeepLinkURL}}<a class="icon-button" href="{{.DeepLinkURL}}" target="_blank" rel="noreferrer" title="Abrir">Abrir</a>{{end}}
+        </div>
+      </article>
+      {{else}}
+      <p class="empty">Todavia no hay alias cargados.</p>
+      {{end}}
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite">Copiado</div>
+  <script>
+    const toast = document.querySelector("#toast");
+    document.querySelectorAll(".copy-button").forEach((button) => {
+      button.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        toast.classList.add("show");
+        setTimeout(() => toast.classList.remove("show"), 1400);
+      });
+    });
+  </script>
+</body>
+</html>

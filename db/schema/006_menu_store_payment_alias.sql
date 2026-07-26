@@ -1,0 +1,2 @@
+ALTER TABLE menu_stores
+  ADD COLUMN IF NOT EXISTS payment_alias TEXT NOT NULL DEFAULT '';

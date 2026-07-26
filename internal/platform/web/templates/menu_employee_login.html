@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menu - Empleados</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="theme-dark product-screen auth-screen">
+  <header class="topbar">
+    <a class="brand" href="/">Sebarray Tech</a>
+    <nav class="nav">
+      <a href="/menu">Menu</a>
+      <a href="/menu/login">Dueno</a>
+    </nav>
+  </header>
+
+  <main class="auth-shell">
+    <section class="auth-copy" aria-labelledby="auth-title">
+      <p class="eyebrow">Menu empleados</p>
+      <h1 id="auth-title">Ingresar como empleado</h1>
+      <p class="lead">Acceso limitado para agregar, editar y eliminar productos del menu.</p>
+    </section>
+
+    <section class="auth-panel" aria-label="Formulario de empleados">
+      <form class="auth-form" id="employee-auth-form">
+        <div class="field-group">
+          <label for="username">Usuario</label>
+          <input id="username" name="username" autocomplete="username" required minlength="3" placeholder="caja_turno_noche">
+        </div>
+
+        <div class="field-group">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="********">
+        </div>
+
+        <p class="auth-message" id="auth-message" role="status" aria-live="polite"></p>
+
+        <button class="button primary full" id="auth-submit" type="submit">Ingresar</button>
+        <a class="button quiet full" href="/menu/login">Ingresar como dueno</a>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const form = document.querySelector("#employee-auth-form");
+    const message = document.querySelector("#auth-message");
+    const submit = document.querySelector("#auth-submit");
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      message.className = "auth-message";
+      submit.disabled = true;
+      submit.textContent = "Ingresando...";
+
+      try {
+        const response = await fetch("/menu/api/employee/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            username: form.username.value.trim(),
+            password: form.password.value
+          })
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || "auth_error");
+        }
+
+        localStorage.setItem("menu:token", data.token);
+        message.textContent = "Sesion iniciada.";
+        message.classList.add("success");
+        window.setTimeout(() => {
+          window.location.assign("/menu/user");
+        }, 450);
+      } catch (error) {
+        message.textContent = "No pudimos iniciar sesion con esos datos.";
+        message.classList.add("error");
+      } finally {
+        submit.disabled = false;
+        submit.textContent = "Ingresar";
+      }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>QR Alias</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="theme-dark product-screen">
+  <header class="topbar">
+    <a class="brand" href="/">Sebarray Tech</a>
+    <nav class="nav">
+      <a href="/qralias">QR Alias</a>
+      <a href="/menu">Menu</a>
+    </nav>
+  </header>
+
+  <main class="shell">
+    <section class="hero hero-qralias product-hero">
+      <div class="product-copy">
+        <p class="eyebrow">SaaS para cobros y alias</p>
+        <h1>Un QR para todos tus alias.</h1>
+        <p class="lead">Publica una pagina sobria con alias copiables, links a billeteras y una experiencia rapida para quien paga desde el celular.</p>
+        <div class="actions">
+          <a class="button primary" href="/qralias/api/auth/register">Empezar</a>
+          <a class="button quiet" href="#detalle">Ver detalle</a>
+        </div>
+      </div>
+
+      <aside class="product-preview" aria-label="Vista previa de QR Alias">
+        <div class="preview-header">
+          <span>Alias activos</span>
+          <strong>3</strong>
+        </div>
+        <div class="alias-preview-list">
+          <div class="alias-preview-row">
+            <span>Mercado Pago</span>
+            <strong>sebarray.mp</strong>
+          </div>
+          <div class="alias-preview-row">
+            <span>Banco</span>
+            <strong>seba.banco</strong>
+          </div>
+          <div class="alias-preview-row">
+            <span>CVU</span>
+            <strong>000000310001...</strong>
+          </div>
+        </div>
+        <div class="preview-footer">
+          <span>qralias.app/seba</span>
+          <span>Copiar</span>
+        </div>
+      </aside>
+    </section>
+
+    <section class="metric-strip" aria-label="Resumen">
+      <div>
+        <strong>1 QR</strong>
+        <span>para todos los medios</span>
+      </div>
+      <div>
+        <strong>1 toque</strong>
+        <span>para copiar alias</span>
+      </div>
+      <div>
+        <strong>Links</strong>
+        <span>a bancos y billeteras</span>
+      </div>
+    </section>
+
+    <section class="detail-section" id="detalle">
+      <div class="section-heading">
+        <p class="eyebrow">Como funciona</p>
+        <h2>Simple para crear, claro para pagar.</h2>
+      </div>
+
+      <div class="grid three feature-list">
+        <article class="feature-item">
+          <span>01</span>
+          <h3>Crea tu pagina</h3>
+          <p>Elegis un nombre publico y cargas los alias que queres mostrar.</p>
+        </article>
+        <article class="feature-item">
+          <span>02</span>
+          <h3>Genera el QR</h3>
+          <p>El QR apunta siempre a la misma URL, aunque cambies tus datos.</p>
+        </article>
+        <article class="feature-item">
+          <span>03</span>
+          <h3>Recibi pagos</h3>
+          <p>La persona copia el alias o abre su billetera desde el telefono.</p>
+        </article>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

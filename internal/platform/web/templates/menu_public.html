@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Store.Name}} - Menu</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="public-body menu-theme-{{.Store.ThemePreset}} menu-accent-{{.Store.AccentColor}}">
+  <main class="menu-layout">
+    <section class="public-heading">
+      {{if .Store.CoverImageURL}}
+      <img class="public-cover-image" src="{{.Store.CoverImageURL}}" alt="Imagen de {{.Store.Name}}" loading="eager">
+      {{end}}
+      <div class="public-heading-copy">
+        <p class="eyebrow">Menu</p>
+        <h1>{{.Store.Name}}</h1>
+      </div>
+    </section>
+
+    <section class="menu-category-list">
+      {{range .CategorySections}}
+      <section class="menu-category">
+        <h2>{{.Category.Name}}</h2>
+        <div class="list">
+          {{range .Items}}
+          <article class="menu-row">
+            {{if .ImageURL}}
+            <img class="menu-item-image" src="{{.ImageURL}}" alt="Imagen de {{.Name}}" loading="lazy">
+            {{end}}
+            <div class="menu-row-main">
+              <div class="menu-row-title">
+                <h3>{{.Name}}</h3>
+                {{if .PromoLabel}}<span class="promo-badge">{{.PromoLabel}}</span>{{end}}
+              </div>
+              {{if .Description}}<p>{{.Description}}</p>{{end}}
+              <strong>{{money .PriceCents}}</strong>
+            </div>
+            <button
+              class="icon-button add-item"
+              type="button"
+              data-id="{{.ID}}"
+              data-name="{{.Name}}"
+              data-price="{{.PriceCents}}"
+              title="Agregar"
+            >Agregar</button>
+          </article>
+          {{end}}
+        </div>
+      </section>
+      {{else}}
+      <p class="empty">Todavia no hay productos cargados.</p>
+      {{end}}
+    </section>
+
+    <aside class="cart-panel">
+      <h2>Pedido</h2>
+      <ul id="cart-list"></ul>
+      <p class="cart-total">Total <strong id="cart-total">$0.00</strong></p>
+      <form class="checkout-form" id="checkout-form">
+        <div class="field-group">
+          <label for="customer_name">Nombre</label>
+          <input id="customer_name" name="customer_name" required placeholder="Tu nombre">
+        </div>
+        <div class="field-group">
+          <label for="customer_address">Direccion</label>
+          <input id="customer_address" name="customer_address" required placeholder="Calle y numero">
+        </div>
+        <div class="field-group">
+          <label for="between_streets">Entre calles</label>
+          <input id="between_streets" name="between_streets" required placeholder="Entre A y B">
+        </div>
+        <div class="field-group">
+          <label for="address_reference">Referencia</label>
+          <input id="address_reference" name="address_reference" placeholder="Depto, color de puerta, local">
+        </div>
+        <fieldset class="payment-options">
+          <legend>Forma de pago</legend>
+          <label>
+            <input name="payment_method" type="radio" value="Efectivo" checked>
+            <span>Efectivo</span>
+          </label>
+          <label>
+            <input name="payment_method" type="radio" value="Transferencia">
+            <span>Transferencia</span>
+          </label>
+        </fieldset>
+        {{if .Store.PaymentAlias}}
+        <p class="payment-alias" id="payment-alias">Alias {{.Store.PaymentAlias}}</p>
+        {{end}}
+        <button class="button primary full disabled" id="send-order" type="button" data-phone="{{.Store.WhatsappPhone}}" data-payment-alias="{{.Store.PaymentAlias}}" disabled>Enviar</button>
+      </form>
+    </aside>
+  </main>
+
+  <script>
+    const cart = new Map();
+    const list = document.querySelector("#cart-list");
+    const total = document.querySelector("#cart-total");
+    const sendOrder = document.querySelector("#send-order");
+    const checkoutForm = document.querySelector("#checkout-form");
+
+    function money(cents) {
+      return "$" + (cents / 100).toFixed(2);
+    }
+
+    function renderCart() {
+      list.innerHTML = "";
+      let totalCents = 0;
+      const lines = [];
+
+      cart.forEach((item) => {
+        totalCents += item.price * item.quantity;
+        lines.push(`${item.quantity} x ${item.name} - ${money(item.price * item.quantity)}`);
+
+        const li = document.createElement("li");
+        li.textContent = `${item.quantity} x ${item.name}`;
+        list.appendChild(li);
+      });
+
+      total.textContent = money(totalCents);
+      sendOrder.classList.toggle("disabled", cart.size === 0);
+      sendOrder.disabled = cart.size === 0;
+    }
+
+    function checkoutValue(name) {
+      return String(new FormData(checkoutForm).get(name) || "").trim();
+    }
+
+    function buildOrderMessage() {
+      let totalCents = 0;
+      const lines = [];
+
+      cart.forEach((item) => {
+        totalCents += item.price * item.quantity;
+        lines.push(`${item.quantity} x ${item.name} - ${money(item.price * item.quantity)}`);
+      });
+
+      const paymentMethod = checkoutValue("payment_method");
+      const paymentAlias = String(sendOrder.dataset.paymentAlias || "").trim();
+      const message = [
+        "Hola, quiero hacer este pedido:",
+        ...lines,
+        `Total: ${money(totalCents)}`,
+        "",
+        "Datos de entrega:",
+        `Nombre: ${checkoutValue("customer_name")}`,
+        `Direccion: ${checkoutValue("customer_address")}`,
+        `Entre calles: ${checkoutValue("between_streets")}`,
+        `Referencia: ${checkoutValue("address_reference") || "-"}`,
+        "",
+        `Pago: ${paymentMethod}`
+      ];
+
+      if (paymentAlias) {
+        message.push(`Alias de transferencia: ${paymentAlias}`);
+      }
+
+      return message.join("\n");
+    }
+
+    document.querySelectorAll(".add-item").forEach((button) => {
+      button.addEventListener("click", () => {
+        const current = cart.get(button.dataset.id) || {
+          name: button.dataset.name,
+          price: Number(button.dataset.price),
+          quantity: 0
+        };
+        current.quantity += 1;
+        cart.set(button.dataset.id, current);
+        renderCart();
+      });
+    });
+
+    sendOrder.addEventListener("click", () => {
+      if (!cart.size || !checkoutForm.reportValidity()) {
+        return;
+      }
+      const url = `https://wa.me/${sendOrder.dataset.phone}?text=${encodeURIComponent(buildOrderMessage())}`;
+      window.location.href = url;
+    });
+
+    renderCart();
+  </script>
+</body>
+</html>

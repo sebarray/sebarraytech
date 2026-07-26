@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}}</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="theme-dark product-screen auth-screen">
+  <header class="topbar">
+    <a class="brand" href="/">Sebarray Tech</a>
+    <nav class="nav">
+      <a href="/qralias">QR Alias</a>
+      <a href="/menu">Menu</a>
+    </nav>
+  </header>
+
+  <main class="auth-shell">
+    <section class="auth-copy" aria-labelledby="auth-title">
+      <p class="eyebrow">{{.ProductName}}</p>
+      <h1 id="auth-title">{{.Title}}</h1>
+      <p class="lead">{{.Description}}</p>
+    </section>
+
+    <section class="auth-panel" aria-label="Formulario de ingreso">
+      <form class="auth-form" id="auth-form" data-login-endpoint="{{.LoginEndpoint}}" data-register-endpoint="{{.RegisterEndpoint}}" data-storage-key="{{.StorageKey}}" data-home-path="{{.HomePath}}">
+        <div class="auth-mode">
+          <p id="auth-mode-copy">Ingresa con tu usuario.</p>
+          <button id="auth-mode-toggle" type="button">Crear usuario</button>
+        </div>
+
+        <div class="field-group">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required placeholder="tu@email.com">
+        </div>
+
+        <div class="field-group">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required minlength="8" placeholder="********">
+        </div>
+
+        <p class="auth-message" id="auth-message" role="status" aria-live="polite"></p>
+
+        <button class="button primary full" id="auth-submit" type="submit">Ingresar</button>
+        <a class="button quiet full" href="{{.LandingPath}}">Volver</a>
+      </form>
+    </section>
+  </main>
+
+  <script>
+    const form = document.querySelector("#auth-form");
+    const message = document.querySelector("#auth-message");
+    const submit = document.querySelector("#auth-submit");
+    const modeCopy = document.querySelector("#auth-mode-copy");
+    const modeToggle = document.querySelector("#auth-mode-toggle");
+    const password = document.querySelector("#password");
+    let mode = "login";
+
+    function setMode(nextMode) {
+      mode = nextMode;
+      message.textContent = "";
+      message.className = "auth-message";
+
+      if (mode === "register") {
+        modeCopy.textContent = "Crea un usuario nuevo para este producto.";
+        modeToggle.textContent = "Ya tengo usuario";
+        submit.textContent = "Crear usuario";
+        password.autocomplete = "new-password";
+        return;
+      }
+
+      modeCopy.textContent = "Ingresa con tu usuario.";
+      modeToggle.textContent = "Crear usuario";
+      submit.textContent = "Ingresar";
+      password.autocomplete = "current-password";
+    }
+
+    modeToggle.addEventListener("click", () => {
+      setMode(mode === "login" ? "register" : "login");
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      message.textContent = "";
+      message.className = "auth-message";
+      submit.disabled = true;
+      submit.textContent = mode === "login" ? "Ingresando..." : "Creando...";
+
+      const payload = {
+        email: form.email.value.trim(),
+        password: form.password.value
+      };
+
+      try {
+        const endpoint = mode === "login" ? form.dataset.loginEndpoint : form.dataset.registerEndpoint;
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          throw new Error(data.error || "auth_error");
+        }
+
+        localStorage.setItem(form.dataset.storageKey, data.token);
+        message.textContent = mode === "login" ? "Sesion iniciada." : "Usuario creado.";
+        message.classList.add("success");
+
+        const next = new URLSearchParams(window.location.search).get("next") || form.dataset.homePath;
+        window.setTimeout(() => {
+          window.location.assign(next);
+        }, 450);
+      } catch (error) {
+        message.textContent = mode === "login" ? "No pudimos iniciar sesion con esos datos." : "No pudimos crear el usuario.";
+        message.classList.add("error");
+      } finally {
+        submit.disabled = false;
+        submit.textContent = mode === "login" ? "Ingresar" : "Crear usuario";
+      }
+    });
+  </script>
+</body>
+</html>

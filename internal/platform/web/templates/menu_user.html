@@ -1,0 +1,1345 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menu - Panel</title>
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body class="theme-dark dashboard-screen" data-product="menu" data-token-key="menu:token" data-login-path="/menu/login">
+  <header class="topbar">
+    <a class="brand" href="/">Sebarray Tech</a>
+    <nav class="nav">
+      <a href="/qralias">QR Alias</a>
+      <a href="/menu">Menu</a>
+      <button class="nav-button" id="logout" type="button">Salir</button>
+    </nav>
+  </header>
+
+  <main class="dashboard-shell">
+    <section class="dashboard-heading">
+      <div>
+        <p class="eyebrow">Menu</p>
+        <h1>Panel de usuario</h1>
+        <p class="lead compact">Gestiona comercios, productos y empleados desde espacios separados.</p>
+      </div>
+      <p class="dashboard-user" id="user-email">Cargando sesion...</p>
+    </section>
+
+    <section class="dashboard-workspace">
+      <aside class="dashboard-sidebar" aria-label="Secciones de Menu">
+        <button class="dashboard-nav-item" type="button" data-section-button="stores" data-owner-only hidden aria-controls="stores-section" aria-selected="false">
+          <strong>Comercios</strong>
+          <span>Alta y enlaces publicos</span>
+        </button>
+        <button class="dashboard-nav-item is-active" type="button" data-section-button="items" aria-controls="items-section" aria-selected="true">
+          <strong>Productos</strong>
+          <span>Items del menu</span>
+        </button>
+        <button class="dashboard-nav-item" type="button" data-section-button="categories" data-owner-only hidden aria-controls="categories-section" aria-selected="false">
+          <strong>Categorias</strong>
+          <span>Orden del menu</span>
+        </button>
+        <button class="dashboard-nav-item" type="button" data-section-button="appearance" data-owner-only hidden aria-controls="appearance-section" aria-selected="false">
+          <strong>Apariencia</strong>
+          <span>Portada y estilo publico</span>
+        </button>
+        <button class="dashboard-nav-item" type="button" data-section-button="employees" data-owner-only hidden aria-controls="employees-section" aria-selected="false">
+          <strong>Empleados</strong>
+          <span>Accesos limitados</span>
+        </button>
+      </aside>
+
+      <div class="dashboard-content">
+        <section class="dashboard-panel" id="stores-section" data-section-panel="stores" data-owner-only hidden aria-labelledby="stores-title">
+          <div class="dashboard-section-head">
+            <h2 id="stores-title">Comercios</h2>
+            <button class="button quiet" id="refresh-stores" type="button">Actualizar</button>
+          </div>
+
+          <div class="dashboard-section-layout">
+            <form class="dashboard-form" id="store-form">
+              <h3>Nuevo comercio</h3>
+              <div class="field-group">
+                <label for="name">Nombre</label>
+                <input id="name" name="name" required placeholder="Cafe Norte">
+              </div>
+              <div class="field-group">
+                <label for="whatsapp_phone">WhatsApp</label>
+                <input id="whatsapp_phone" name="whatsapp_phone" required placeholder="5491111111111">
+              </div>
+              <div class="field-group">
+                <label for="payment_alias">Alias de transferencia</label>
+                <input id="payment_alias" name="payment_alias" placeholder="cafe.norte.mp">
+              </div>
+              <p class="auth-message" id="store-message" role="status" aria-live="polite"></p>
+              <button class="button primary full" type="submit">Crear comercio</button>
+            </form>
+
+            <div class="dashboard-panel-list">
+              <p class="dashboard-state" id="stores-state">Cargando comercios...</p>
+              <div class="dashboard-list" id="stores-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="dashboard-panel is-active" id="items-section" data-section-panel="items" aria-labelledby="items-title">
+          <div class="dashboard-section-head">
+            <h2 id="items-title">Productos</h2>
+            <button class="button quiet" id="refresh-items" type="button">Actualizar</button>
+          </div>
+
+          <div class="dashboard-section-layout">
+            <form class="dashboard-form" id="item-form">
+              <h3 id="item-form-title">Producto</h3>
+              <input id="item_id" name="item_id" type="hidden">
+              <div class="field-group">
+                <label for="store_id">Comercio</label>
+                <select id="store_id" name="store_id" required></select>
+              </div>
+              <div class="field-group">
+                <label for="item_name">Producto</label>
+                <input id="item_name" name="item_name" required placeholder="Cafe con leche">
+              </div>
+              <div class="field-group">
+                <label for="item_description">Descripcion</label>
+                <input id="item_description" name="item_description" placeholder="Vaso grande">
+              </div>
+              <div class="field-group">
+                <label for="price">Precio</label>
+                <input id="price" name="price" required inputmode="decimal" placeholder="1200">
+              </div>
+              <div class="field-group">
+                <label for="item_category_name">Categoria</label>
+                <div class="category-composer">
+                  <input id="item_category_name" name="category_name" list="item-category-list" required placeholder="Elegir o escribir categoria">
+                  <button class="button quiet" id="add-item-category" type="button" hidden>Agregar</button>
+                </div>
+                <datalist id="item-category-list"></datalist>
+                <input id="item_category_id" name="category_id" type="hidden">
+                <p class="field-hint" id="item-category-hint"></p>
+              </div>
+              <div class="field-group">
+                <label for="promo_label">Tag promo/descuento</label>
+                <input id="promo_label" name="promo_label" maxlength="40" placeholder="Promo, 2x1, 15% OFF">
+              </div>
+              <div class="field-group">
+                <label for="sort_order">Orden</label>
+                <input id="sort_order" name="sort_order" type="number" inputmode="numeric" value="0" placeholder="0">
+              </div>
+              <div class="field-group">
+                <label for="item_image">Imagen</label>
+                <label class="file-picker" for="item_image">
+                  <span>Seleccionar imagen</span>
+                  <small id="item-image-file-name">JPG, PNG o WebP hasta 15 MB</small>
+                </label>
+                <input class="file-input" id="item_image" name="item_image" type="file" accept="image/jpeg,image/png,image/webp">
+              </div>
+              <div class="image-upload-preview" id="item-image-preview" hidden>
+                <img id="item-image-preview-img" alt="Vista previa de imagen optimizada">
+                <div>
+                  <strong>Vista previa optimizada</strong>
+                  <p id="item-image-preview-meta"></p>
+                  <button class="danger-link image-remove-button" id="remove-item-image" type="button" hidden>Quitar imagen</button>
+                </div>
+              </div>
+              <label class="checkbox-row" for="item_active">
+                <input id="item_active" name="item_active" type="checkbox" checked>
+                <span>Activo</span>
+              </label>
+              <p class="auth-message" id="item-message" role="status" aria-live="polite"></p>
+              <div class="form-actions">
+                <button class="button full" id="item-submit" type="submit">Guardar producto</button>
+                <button class="button quiet full" id="cancel-item-edit" type="button" hidden>Cancelar edicion</button>
+              </div>
+            </form>
+
+            <div class="dashboard-panel-list">
+              <p class="dashboard-state" id="items-state">Selecciona un comercio.</p>
+              <div class="dashboard-list" id="items-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="dashboard-panel" id="categories-section" data-section-panel="categories" data-owner-only hidden aria-labelledby="categories-title">
+          <div class="dashboard-section-head">
+            <h2 id="categories-title">Categorias</h2>
+            <button class="button quiet" id="refresh-categories" type="button">Actualizar</button>
+          </div>
+
+          <div class="dashboard-section-layout">
+            <form class="dashboard-form" id="category-form">
+              <h3>Nueva categoria</h3>
+              <div class="field-group">
+                <label for="category_store_id">Comercio</label>
+                <select id="category_store_id" name="store_id" required></select>
+              </div>
+              <div class="field-group">
+                <label for="category_name">Nombre</label>
+                <input id="category_name" name="name" required maxlength="60" placeholder="Cafeteria">
+              </div>
+              <div class="field-group">
+                <label for="category_sort_order">Orden</label>
+                <input id="category_sort_order" name="sort_order" type="number" inputmode="numeric" value="0" placeholder="0">
+              </div>
+              <p class="auth-message" id="category-message" role="status" aria-live="polite"></p>
+              <button class="button full" type="submit">Crear categoria</button>
+            </form>
+
+            <div class="dashboard-panel-list">
+              <p class="dashboard-state" id="categories-state">Selecciona un comercio.</p>
+              <div class="dashboard-list" id="categories-list"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="dashboard-panel" id="appearance-section" data-section-panel="appearance" data-owner-only hidden aria-labelledby="appearance-title">
+          <div class="dashboard-section-head">
+            <h2 id="appearance-title">Apariencia</h2>
+            <button class="button quiet" id="refresh-appearance" type="button">Actualizar</button>
+          </div>
+
+          <div class="dashboard-section-layout">
+            <form class="dashboard-form" id="appearance-form">
+              <h3>Menu publico</h3>
+              <div class="field-group">
+                <label for="appearance_store_id">Comercio</label>
+                <select id="appearance_store_id" name="store_id" required></select>
+              </div>
+              <div class="field-group">
+                <label for="appearance_payment_alias">Alias de transferencia</label>
+                <input id="appearance_payment_alias" name="payment_alias" placeholder="cafe.norte.mp">
+              </div>
+              <div class="field-group">
+                <label for="theme_preset">Estilo</label>
+                <select id="theme_preset" name="theme_preset">
+                  <option value="default">Predeterminado</option>
+                  <option value="compact">Compacto</option>
+                  <option value="editorial">Editorial</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="accent_color">Color principal</label>
+                <select id="accent_color" name="accent_color">
+                  <option value="green">Verde</option>
+                  <option value="gold">Dorado</option>
+                  <option value="blue">Azul</option>
+                  <option value="red">Rojo</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="cover_image">Imagen superior</label>
+                <label class="file-picker" for="cover_image">
+                  <span>Seleccionar imagen</span>
+                  <small id="cover-image-file-name">JPG, PNG o WebP hasta 15 MB</small>
+                </label>
+                <input class="file-input" id="cover_image" name="cover_image" type="file" accept="image/jpeg,image/png,image/webp">
+              </div>
+              <div class="image-upload-preview" id="cover-image-preview" hidden>
+                <img id="cover-image-preview-img" alt="Vista previa de imagen superior">
+                <div>
+                  <strong>Imagen superior</strong>
+                  <p id="cover-image-preview-meta"></p>
+                  <button class="danger-link image-remove-button" id="remove-cover-image" type="button" hidden>Quitar imagen</button>
+                </div>
+              </div>
+              <p class="auth-message" id="appearance-message" role="status" aria-live="polite"></p>
+              <button class="button primary full" type="submit">Guardar apariencia</button>
+            </form>
+
+            <div class="dashboard-panel-list">
+              <p class="dashboard-state">Estos ajustes se aplican al enlace publico del comercio seleccionado.</p>
+              <div class="appearance-preview" id="appearance-preview">
+                <p class="eyebrow">Vista publica</p>
+                <h3>Menu</h3>
+                <p>Imagen superior, color principal y estilo.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="dashboard-panel" id="employees-section" data-section-panel="employees" data-owner-only hidden aria-labelledby="employees-title">
+          <div class="dashboard-section-head">
+            <h2 id="employees-title">Empleados</h2>
+            <button class="button quiet" id="refresh-employees" type="button">Actualizar</button>
+          </div>
+
+          <div class="dashboard-section-layout">
+            <form class="dashboard-form" id="employee-form">
+              <h3>Nuevo empleado</h3>
+              <div class="field-group">
+                <label for="employee_username">Usuario</label>
+                <input id="employee_username" name="username" required minlength="3" placeholder="caja_turno_noche">
+              </div>
+              <div class="field-group">
+                <label for="employee_password">Password</label>
+                <input id="employee_password" name="password" type="password" required minlength="8" placeholder="********">
+              </div>
+              <p class="auth-message" id="employee-message" role="status" aria-live="polite"></p>
+              <button class="button full" type="submit">Crear empleado</button>
+            </form>
+
+            <div class="dashboard-panel-list">
+              <p class="dashboard-state" id="employees-state">Cargando empleados...</p>
+              <div class="dashboard-list" id="employees-list"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/media-upload.js"></script>
+  <script>
+    const tokenKey = document.body.dataset.tokenKey;
+    const loginPath = document.body.dataset.loginPath;
+    const token = localStorage.getItem(tokenKey);
+    const sectionButtons = document.querySelectorAll("[data-section-button]");
+    const sectionPanels = document.querySelectorAll("[data-section-panel]");
+    const storesList = document.querySelector("#stores-list");
+    const storesState = document.querySelector("#stores-state");
+    const storeSelect = document.querySelector("#store_id");
+    const storeMessage = document.querySelector("#store-message");
+    const categoryForm = document.querySelector("#category-form");
+    const categoryStoreSelect = document.querySelector("#category_store_id");
+    const categoryMessage = document.querySelector("#category-message");
+    const categoriesList = document.querySelector("#categories-list");
+    const categoriesState = document.querySelector("#categories-state");
+    const itemCategoryInput = document.querySelector("#item_category_name");
+    const itemCategoryIDInput = document.querySelector("#item_category_id");
+    const itemCategoryList = document.querySelector("#item-category-list");
+    const itemCategoryHint = document.querySelector("#item-category-hint");
+    const addItemCategoryButton = document.querySelector("#add-item-category");
+    const itemForm = document.querySelector("#item-form");
+    const itemFormTitle = document.querySelector("#item-form-title");
+    const itemSubmit = document.querySelector("#item-submit");
+    const cancelItemEdit = document.querySelector("#cancel-item-edit");
+    const itemMessage = document.querySelector("#item-message");
+    const itemImageInput = document.querySelector("#item_image");
+    const itemImageFileName = document.querySelector("#item-image-file-name");
+    const itemImagePreview = document.querySelector("#item-image-preview");
+    const itemImagePreviewImg = document.querySelector("#item-image-preview-img");
+    const itemImagePreviewMeta = document.querySelector("#item-image-preview-meta");
+    const removeItemImage = document.querySelector("#remove-item-image");
+    const appearanceForm = document.querySelector("#appearance-form");
+    const appearanceStoreSelect = document.querySelector("#appearance_store_id");
+    const appearanceMessage = document.querySelector("#appearance-message");
+    const appearancePreview = document.querySelector("#appearance-preview");
+    const coverImageInput = document.querySelector("#cover_image");
+    const coverImageFileName = document.querySelector("#cover-image-file-name");
+    const coverImagePreview = document.querySelector("#cover-image-preview");
+    const coverImagePreviewImg = document.querySelector("#cover-image-preview-img");
+    const coverImagePreviewMeta = document.querySelector("#cover-image-preview-meta");
+    const removeCoverImage = document.querySelector("#remove-cover-image");
+    const itemsList = document.querySelector("#items-list");
+    const itemsState = document.querySelector("#items-state");
+    const employeeMessage = document.querySelector("#employee-message");
+    const employeesList = document.querySelector("#employees-list");
+    const employeesState = document.querySelector("#employees-state");
+    let actor = null;
+    let activeSection = "items";
+    let stores = [];
+    let categories = [];
+    let items = [];
+    let pendingImage = null;
+    let activeItemImageUploadID = "";
+    let pendingCoverImage = null;
+    let activeCoverImageUploadID = "";
+
+    if (!token) {
+      window.location.assign(`${loginPath}?next=${encodeURIComponent(window.location.pathname)}`);
+    }
+
+    function headers() {
+      return {
+        "Authorization": `Bearer ${token}`,
+        "Content-Type": "application/json"
+      };
+    }
+
+    function logout() {
+      localStorage.removeItem(tokenKey);
+      window.location.assign(loginPath);
+    }
+
+    async function request(path, options = {}) {
+      const response = await fetch(path, { ...options, headers: { ...headers(), ...(options.headers || {}) } });
+      if (response.status === 401) {
+        logout();
+        return null;
+      }
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(data.error || "request_error");
+      }
+      return data;
+    }
+
+    function isOwner() {
+      return actor && actor.kind === "owner";
+    }
+
+    function sectionAllowed(section) {
+      const button = document.querySelector(`[data-section-button="${section}"]`);
+      return button && (!button.hasAttribute("data-owner-only") || isOwner());
+    }
+
+    function setActiveSection(section) {
+      activeSection = sectionAllowed(section) ? section : "items";
+
+      sectionButtons.forEach((button) => {
+        const isOwnerOnly = button.hasAttribute("data-owner-only");
+        const isActive = button.dataset.sectionButton === activeSection;
+        button.hidden = isOwnerOnly && !isOwner();
+        button.classList.toggle("is-active", isActive);
+        button.setAttribute("aria-selected", isActive ? "true" : "false");
+      });
+
+      sectionPanels.forEach((panel) => {
+        const isOwnerOnly = panel.hasAttribute("data-owner-only");
+        const isActive = panel.dataset.sectionPanel === activeSection;
+        panel.hidden = !isActive || (isOwnerOnly && !isOwner());
+        panel.classList.toggle("is-active", isActive);
+      });
+    }
+
+    function applyRoleState() {
+      setActiveSection(isOwner() ? activeSection : "items");
+    }
+
+    function priceToCents(value) {
+      const normalized = value.replace(",", ".");
+      return Math.round(Number(normalized) * 100);
+    }
+
+    function centsToPrice(value) {
+      return String(Math.round(value) / 100).replace(".", ",");
+    }
+
+    function formatPrice(value) {
+      return `$${centsToPrice(value)}`;
+    }
+
+    function selectedStore() {
+      return stores.find((store) => store.id === appearanceStoreSelect.value) || stores.find((store) => store.id === storeSelect.value) || stores[0] || null;
+    }
+
+    function setSelectOptions(select, selectedValue = "") {
+      select.innerHTML = "";
+      if (!stores.length) {
+        select.innerHTML = "<option value=\"\">Sin comercios</option>";
+        return;
+      }
+      stores.forEach((store) => {
+        const option = document.createElement("option");
+        option.value = store.id;
+        option.textContent = store.name;
+        select.appendChild(option);
+      });
+      if (selectedValue && stores.some((store) => store.id === selectedValue)) {
+        select.value = selectedValue;
+      }
+    }
+
+    function sortOrderValue(value) {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? Math.trunc(parsed) : 0;
+    }
+
+    function resetItemForm(selectedStoreID = storeSelect.value) {
+      itemForm.reset();
+      itemForm.item_id.value = "";
+      document.querySelector("#item_active").checked = true;
+      itemForm.sort_order.value = "0";
+      clearImagePreview();
+      pendingImage = null;
+      activeItemImageUploadID = "";
+      if (selectedStoreID) {
+        storeSelect.value = selectedStoreID;
+      }
+      renderCategoryOptions("");
+      itemFormTitle.textContent = "Producto";
+      itemSubmit.textContent = "Guardar producto";
+      cancelItemEdit.hidden = true;
+    }
+
+    function clearImagePreview() {
+      if (pendingImage && pendingImage.previewUrl) {
+        URL.revokeObjectURL(pendingImage.previewUrl);
+      }
+      itemImagePreview.hidden = true;
+      itemImagePreviewImg.removeAttribute("src");
+      itemImagePreviewMeta.textContent = "";
+      itemImageFileName.textContent = "JPG, PNG o WebP hasta 15 MB";
+      removeItemImage.hidden = true;
+    }
+
+    function showCurrentImage(product) {
+      if (!product.image_url) {
+        return;
+      }
+      itemImagePreviewImg.src = product.image_url;
+      itemImagePreviewMeta.textContent = "Imagen actual. Selecciona otra o quitala.";
+      itemImagePreview.hidden = false;
+      itemImageFileName.textContent = "Imagen cargada";
+      removeItemImage.hidden = false;
+    }
+
+    function normalizedCategoryName(value) {
+      return String(value || "").trim().toLowerCase();
+    }
+
+    function categoryByID(categoryID) {
+      return categories.find((category) => category.id === categoryID) || null;
+    }
+
+    function categoryByName(name) {
+      const normalized = normalizedCategoryName(name);
+      if (!normalized) {
+        return null;
+      }
+      return categories.find((category) => normalizedCategoryName(category.name) === normalized) || null;
+    }
+
+    function syncCategoryComposer() {
+      const categoryName = itemCategoryInput.value.trim();
+      const match = categoryByName(categoryName);
+      itemCategoryIDInput.value = match ? match.id : "";
+
+      if (!categoryName) {
+        itemCategoryHint.textContent = categories.length
+          ? "Elegir una categoria existente o escribir una nueva."
+          : isOwner()
+            ? "Escribir una categoria nueva. Se crea al guardar el producto."
+            : "No hay categorias para este comercio. Pedile al duenio que cree una.";
+        itemCategoryHint.className = categories.length || isOwner() ? "field-hint" : "field-hint warning";
+        addItemCategoryButton.hidden = true;
+        return;
+      }
+
+      if (match) {
+        itemCategoryHint.textContent = `Categoria existente: ${match.name}.`;
+        itemCategoryHint.className = "field-hint";
+        addItemCategoryButton.hidden = true;
+        return;
+      }
+
+      itemCategoryHint.textContent = isOwner()
+        ? "Categoria nueva. Se puede agregar ahora o al guardar el producto."
+        : "Esta categoria no existe. Pedile al duenio que la cree.";
+      itemCategoryHint.className = isOwner() ? "field-hint" : "field-hint warning";
+      addItemCategoryButton.hidden = !isOwner();
+    }
+
+    function renderCategoryOptions(selectedCategoryID = "", selectedCategoryName = "") {
+      const selectedCategory = selectedCategoryID ? categoryByID(selectedCategoryID) : null;
+      itemCategoryList.innerHTML = "";
+      categories.forEach((category) => {
+        const option = document.createElement("option");
+        option.value = category.name;
+        itemCategoryList.appendChild(option);
+      });
+      itemCategoryInput.disabled = false;
+      itemCategoryInput.value = selectedCategory ? selectedCategory.name : selectedCategoryName;
+      itemCategoryIDInput.value = selectedCategory ? selectedCategory.id : "";
+      syncCategoryComposer();
+    }
+
+    function renderCategoryOptionsLoading() {
+      itemCategoryList.innerHTML = "";
+      itemCategoryInput.value = "";
+      itemCategoryIDInput.value = "";
+      itemCategoryInput.disabled = true;
+      addItemCategoryButton.hidden = true;
+      itemCategoryHint.textContent = "Buscando las categorias del comercio seleccionado.";
+      itemCategoryHint.className = "field-hint";
+    }
+
+    async function createCategoryFromItemField(storeID) {
+      const categoryName = itemCategoryInput.value.trim();
+      if (!categoryName) {
+        throw new Error("category_required");
+      }
+
+      const existing = categoryByName(categoryName);
+      if (existing) {
+        itemCategoryIDInput.value = existing.id;
+        return existing;
+      }
+
+      if (!isOwner()) {
+        throw new Error("category_create_forbidden");
+      }
+
+      const category = await request("/menu/api/user/categories", {
+        method: "POST",
+        body: JSON.stringify({
+          store_id: storeID,
+          name: categoryName,
+          sort_order: categories.length + 1
+        })
+      });
+      if (!category) {
+        throw new Error("category_create_failed");
+      }
+
+      categoryStoreSelect.value = storeID;
+      const nextCategories = categories.some((current) => current.id === category.id)
+        ? categories
+        : [...categories, category];
+      renderCategories(nextCategories);
+      renderCategoryOptions(category.id);
+      return category;
+    }
+
+    function clearCoverPreview() {
+      if (pendingCoverImage && pendingCoverImage.previewUrl) {
+        URL.revokeObjectURL(pendingCoverImage.previewUrl);
+      }
+      coverImagePreview.hidden = true;
+      coverImagePreviewImg.removeAttribute("src");
+      coverImagePreviewMeta.textContent = "";
+      coverImageFileName.textContent = "JPG, PNG o WebP hasta 15 MB";
+      removeCoverImage.hidden = true;
+    }
+
+    function showCurrentCover(store) {
+      if (!store || !store.cover_image_url) {
+        return;
+      }
+      coverImagePreviewImg.src = store.cover_image_url;
+      coverImagePreviewMeta.textContent = "Imagen actual. Selecciona otra o quitala.";
+      coverImagePreview.hidden = false;
+      coverImageFileName.textContent = "Imagen cargada";
+      removeCoverImage.hidden = false;
+    }
+
+    function showPendingCoverPreview() {
+      coverImagePreviewImg.src = pendingCoverImage.previewUrl;
+      coverImagePreviewMeta.textContent = `Original ${ImageUploadPipeline.formatBytes(pendingCoverImage.originalSize)} / Final ${ImageUploadPipeline.formatBytes(pendingCoverImage.size)} - ${pendingCoverImage.width}x${pendingCoverImage.height}px`;
+      coverImagePreview.hidden = false;
+      coverImageFileName.textContent = pendingCoverImage.originalName;
+      removeCoverImage.hidden = false;
+    }
+
+    function syncAppearanceForm(store = selectedStore()) {
+      appearanceMessage.textContent = "";
+      appearanceMessage.className = "auth-message";
+      clearCoverPreview();
+      pendingCoverImage = null;
+      activeCoverImageUploadID = "";
+      if (!store) {
+        appearanceForm.reset();
+        appearancePreview.removeAttribute("data-accent");
+        appearancePreview.removeAttribute("data-theme");
+        return;
+      }
+
+      appearanceStoreSelect.value = store.id;
+      appearanceForm.payment_alias.value = store.payment_alias || "";
+      appearanceForm.theme_preset.value = store.theme_preset || "default";
+      appearanceForm.accent_color.value = store.accent_color || "green";
+      activeCoverImageUploadID = store.cover_image_upload_id || "";
+      showCurrentCover(store);
+      appearancePreview.dataset.theme = appearanceForm.theme_preset.value;
+      appearancePreview.dataset.accent = appearanceForm.accent_color.value;
+    }
+
+    function showPendingImagePreview() {
+      itemImagePreviewImg.src = pendingImage.previewUrl;
+      itemImagePreviewMeta.textContent = `Original ${ImageUploadPipeline.formatBytes(pendingImage.originalSize)} / Final ${ImageUploadPipeline.formatBytes(pendingImage.size)} - ${pendingImage.width}x${pendingImage.height}px`;
+      itemImagePreview.hidden = false;
+      itemImageFileName.textContent = pendingImage.originalName;
+      removeItemImage.hidden = false;
+    }
+
+    function renderStores(nextStores) {
+      stores = nextStores;
+      storesList.innerHTML = "";
+      const selectedItemStoreID = storeSelect.value;
+      const selectedCategoryStoreID = categoryStoreSelect.value || selectedItemStoreID;
+      const selectedAppearanceStoreID = appearanceStoreSelect.value || selectedItemStoreID;
+
+      if (!stores.length) {
+        storesState.textContent = isOwner() ? "Todavia no creaste comercios." : "Todavia no hay comercios asignados.";
+        storesState.className = "dashboard-state empty-state";
+        setSelectOptions(storeSelect);
+        setSelectOptions(categoryStoreSelect);
+        setSelectOptions(appearanceStoreSelect);
+        renderItems([]);
+        renderCategories([]);
+        syncAppearanceForm(null);
+        return;
+      }
+
+      storesState.textContent = "";
+      storesState.className = "dashboard-state";
+      setSelectOptions(storeSelect, selectedItemStoreID || stores[0].id);
+      setSelectOptions(categoryStoreSelect, selectedCategoryStoreID || storeSelect.value);
+      setSelectOptions(appearanceStoreSelect, selectedAppearanceStoreID || storeSelect.value);
+
+      stores.forEach((store) => {
+        const link = `${window.location.origin}/menu/${store.public_id}`;
+        const item = document.createElement("article");
+        item.className = "dashboard-row";
+        item.innerHTML = `
+          <div>
+            <h3>${store.name}</h3>
+            <p>WhatsApp ${store.whatsapp_phone}</p>
+            <p>${store.payment_alias ? `Alias ${store.payment_alias}` : "Sin alias de transferencia"}</p>
+            <a href="/menu/${store.public_id}" target="_blank" rel="noreferrer">${link}</a>
+          </div>
+          <div class="dashboard-row-actions">
+            <span>${store.active ? "Activo" : "Inactivo"}</span>
+            ${isOwner() ? `<button class="danger-link" type="button" data-delete-store="${store.id}">Eliminar</button>` : ""}
+          </div>
+        `;
+        storesList.appendChild(item);
+      });
+      syncAppearanceForm(selectedStore());
+    }
+
+    function renderItems(nextItems) {
+      items = nextItems;
+      itemsList.innerHTML = "";
+
+      if (!items.length) {
+        itemsState.textContent = storeSelect.value ? "Todavia no hay productos en este comercio." : "Selecciona un comercio.";
+        itemsState.className = "dashboard-state empty-state";
+        return;
+      }
+
+      itemsState.textContent = "";
+      itemsState.className = "dashboard-state";
+
+      items.forEach((product) => {
+        const row = document.createElement("article");
+        row.className = "dashboard-row";
+        const categoryLabel = product.category_name || "Categoria pendiente";
+        row.innerHTML = `
+          <div class="dashboard-item-summary">
+            ${product.image_url ? `<img class="dashboard-item-thumb" src="${product.image_url}" alt="Imagen de ${product.name}" loading="lazy">` : ""}
+            <div>
+              <h3>${product.name}</h3>
+              <p>${categoryLabel} - Orden ${product.sort_order} - ${product.description || "Sin descripcion"} - ${formatPrice(product.price_cents)}${product.promo_label ? ` - ${product.promo_label}` : ""}${product.image_url ? " - Imagen cargada" : ""}</p>
+            </div>
+          </div>
+          <div class="dashboard-row-actions">
+            <span>${product.active ? "Activo" : "Inactivo"}</span>
+            <button class="danger-link neutral-link" type="button" data-edit-item="${product.id}">Editar</button>
+            <button class="danger-link" type="button" data-delete-item="${product.id}">Eliminar</button>
+          </div>
+        `;
+        itemsList.appendChild(row);
+      });
+    }
+
+    function renderCategories(nextCategories) {
+      categories = nextCategories;
+      categoriesList.innerHTML = "";
+      renderCategoryOptions(itemCategoryIDInput.value, itemCategoryInput.value);
+
+      if (!categories.length) {
+        categoriesState.textContent = categoryStoreSelect.value ? "Todavia no hay categorias en este comercio." : "Selecciona un comercio.";
+        categoriesState.className = "dashboard-state empty-state";
+        return;
+      }
+
+      categoriesState.textContent = "";
+      categoriesState.className = "dashboard-state";
+
+      categories.forEach((category) => {
+        const row = document.createElement("article");
+        row.className = "dashboard-row";
+        row.innerHTML = `
+          <div>
+            <h3>${category.name}</h3>
+            <p>Orden ${category.sort_order}</p>
+          </div>
+          <button class="danger-link" type="button" data-delete-category="${category.id}">Eliminar</button>
+        `;
+        categoriesList.appendChild(row);
+      });
+    }
+
+    function renderEmployees(employees) {
+      employeesList.innerHTML = "";
+
+      if (!employees.length) {
+        employeesState.textContent = "Todavia no creaste empleados.";
+        employeesState.className = "dashboard-state empty-state";
+        return;
+      }
+
+      employeesState.textContent = "";
+      employeesState.className = "dashboard-state";
+
+      employees.forEach((employee) => {
+        const row = document.createElement("article");
+        row.className = "dashboard-row";
+        row.innerHTML = `
+          <div>
+            <h3>${employee.username}</h3>
+            <p>Puede agregar, editar y eliminar productos.</p>
+          </div>
+          <span>${employee.active ? "Activo" : "Inactivo"}</span>
+        `;
+        employeesList.appendChild(row);
+      });
+    }
+
+    async function loadItems(storeID = storeSelect.value) {
+      if (!storeID) {
+        renderItems([]);
+        return;
+      }
+
+      itemsState.textContent = "Cargando productos...";
+      itemsState.className = "dashboard-state";
+      try {
+        const data = await request(`/menu/api/user/items?store_id=${encodeURIComponent(storeID)}`);
+        if (data) {
+          renderItems(data.items || []);
+        }
+      } catch (error) {
+        itemsState.textContent = "No pudimos cargar los productos.";
+        itemsState.className = "dashboard-state error-state";
+      }
+    }
+
+    async function loadCategories(storeID = categoryStoreSelect.value || storeSelect.value) {
+      if (!storeID) {
+        renderCategories([]);
+        return;
+      }
+
+      categories = [];
+      renderCategoryOptionsLoading();
+      categoriesState.textContent = "Cargando categorias...";
+      categoriesState.className = "dashboard-state";
+      try {
+        const data = await request(`/menu/api/user/categories?store_id=${encodeURIComponent(storeID)}`);
+        if (data) {
+          renderCategories(data.categories || []);
+        }
+      } catch (error) {
+        categoriesState.textContent = "No pudimos cargar las categorias.";
+        categoriesState.className = "dashboard-state error-state";
+      }
+    }
+
+    async function loadStores() {
+      storesState.textContent = "Cargando comercios...";
+      storesState.className = "dashboard-state";
+      try {
+        const data = await request("/menu/api/user/stores");
+        if (data) {
+          const selectedStoreID = storeSelect.value;
+          renderStores(data.stores || []);
+          if (stores.length) {
+            storeSelect.value = stores.some((store) => store.id === selectedStoreID) ? selectedStoreID : stores[0].id;
+            categoryStoreSelect.value = storeSelect.value;
+            appearanceStoreSelect.value = storeSelect.value;
+            syncAppearanceForm(selectedStore());
+            await loadCategories(storeSelect.value);
+            await loadItems(storeSelect.value);
+          }
+        }
+      } catch (error) {
+        storesState.textContent = "No pudimos cargar tus comercios.";
+        storesState.className = "dashboard-state error-state";
+      }
+    }
+
+    async function loadEmployees() {
+      if (!isOwner()) {
+        return;
+      }
+
+      employeesState.textContent = "Cargando empleados...";
+      employeesState.className = "dashboard-state";
+      try {
+        const data = await request("/menu/api/user/employees");
+        if (data) {
+          renderEmployees(data.employees || []);
+        }
+      } catch (error) {
+        employeesState.textContent = "No pudimos cargar los empleados.";
+        employeesState.className = "dashboard-state error-state";
+      }
+    }
+
+    async function load() {
+      try {
+        actor = await request("/menu/api/me");
+        if (!actor) {
+          return;
+        }
+        applyRoleState();
+        document.querySelector("#user-email").textContent = actor.email || actor.username;
+        await loadStores();
+        await loadEmployees();
+      } catch (error) {
+        storesState.textContent = "No pudimos cargar tu sesion.";
+        storesState.className = "dashboard-state error-state";
+      }
+    }
+
+    if (token) {
+      document.querySelector("#store-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        storeMessage.textContent = "";
+        storeMessage.className = "auth-message";
+
+        try {
+          await request("/menu/api/user/stores", {
+            method: "POST",
+            body: JSON.stringify({
+              name: String(formData.get("name") || "").trim(),
+              whatsapp_phone: String(formData.get("whatsapp_phone") || "").trim(),
+              payment_alias: String(formData.get("payment_alias") || "").trim()
+            })
+          });
+        } catch (error) {
+          storeMessage.textContent = "No pudimos crear el comercio.";
+          storeMessage.classList.add("error");
+          return;
+        }
+
+        form.reset();
+        storeMessage.textContent = "Comercio creado.";
+        storeMessage.className = "auth-message success";
+        void loadStores();
+      });
+
+      categoryForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const formData = new FormData(categoryForm);
+        categoryMessage.textContent = "";
+        categoryMessage.className = "auth-message";
+
+        try {
+          await request("/menu/api/user/categories", {
+            method: "POST",
+            body: JSON.stringify({
+              store_id: String(formData.get("store_id") || ""),
+              name: String(formData.get("name") || "").trim(),
+              sort_order: sortOrderValue(formData.get("sort_order"))
+            })
+          });
+        } catch (error) {
+          categoryMessage.textContent = "No pudimos crear la categoria.";
+          categoryMessage.classList.add("error");
+          return;
+        }
+
+        categoryForm.querySelector("#category_name").value = "";
+        categoryForm.querySelector("#category_sort_order").value = "0";
+        categoryMessage.textContent = "Categoria creada.";
+        categoryMessage.className = "auth-message success";
+        await loadCategories(categoryStoreSelect.value);
+        if (categoryStoreSelect.value === storeSelect.value) {
+          await loadItems(storeSelect.value);
+        }
+      });
+
+      itemCategoryInput.addEventListener("input", syncCategoryComposer);
+
+      addItemCategoryButton.addEventListener("click", async () => {
+        itemMessage.textContent = "";
+        itemMessage.className = "auth-message";
+        addItemCategoryButton.disabled = true;
+
+        try {
+          const category = await createCategoryFromItemField(storeSelect.value);
+          itemMessage.textContent = `Categoria ${category.name} agregada.`;
+          itemMessage.className = "auth-message success";
+        } catch (error) {
+          if (error.message === "category_required") {
+            itemMessage.textContent = "Escribir una categoria para agregarla.";
+          } else if (error.message === "category_create_forbidden") {
+            itemMessage.textContent = "Solo el duenio puede crear categorias nuevas.";
+          } else {
+            itemMessage.textContent = "No pudimos crear la categoria.";
+          }
+          itemMessage.classList.add("error");
+        } finally {
+          addItemCategoryButton.disabled = false;
+          syncCategoryComposer();
+        }
+      });
+
+      appearanceForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const formData = new FormData(appearanceForm);
+        const storeID = String(formData.get("store_id") || "");
+        appearanceMessage.textContent = "";
+        appearanceMessage.className = "auth-message";
+
+        let coverImageUploadID = activeCoverImageUploadID;
+        if (pendingCoverImage) {
+          try {
+            appearanceMessage.textContent = "Subiendo imagen superior...";
+            coverImageUploadID = "";
+            const completedUpload = await ImageUploadPipeline.uploadProcessedImage(pendingCoverImage, {
+              authHeaders: headers(),
+              presignEndpoint: "/menu/api/user/uploads/images",
+              completeEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/complete`
+            });
+            coverImageUploadID = completedUpload.id;
+          } catch (error) {
+            appearanceMessage.textContent = error.message === "object_store_unavailable"
+              ? "MinIO no esta disponible. Revisa que el storage este levantado."
+              : "No pudimos procesar o subir la imagen superior.";
+            appearanceMessage.classList.add("error");
+            return;
+          }
+        }
+
+        try {
+          const updatedStore = await request(`/menu/api/user/stores/${storeID}/settings`, {
+            method: "PUT",
+            body: JSON.stringify({
+              payment_alias: String(formData.get("payment_alias") || "").trim(),
+              cover_image_upload_id: coverImageUploadID,
+              theme_preset: String(formData.get("theme_preset") || "default"),
+              accent_color: String(formData.get("accent_color") || "green")
+            })
+          });
+          stores = stores.map((store) => store.id === updatedStore.id ? updatedStore : store);
+          activeCoverImageUploadID = updatedStore.cover_image_upload_id || "";
+          pendingCoverImage = null;
+          syncAppearanceForm(updatedStore);
+          renderStores(stores);
+        } catch (error) {
+          appearanceMessage.textContent = "No pudimos guardar la apariencia.";
+          appearanceMessage.classList.add("error");
+          return;
+        }
+
+        appearanceMessage.textContent = "Apariencia guardada.";
+        appearanceMessage.className = "auth-message success";
+      });
+
+      itemForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        itemMessage.textContent = "";
+        itemMessage.className = "auth-message";
+
+        const formData = new FormData(itemForm);
+        const itemID = String(formData.get("item_id") || "");
+        const storeID = String(formData.get("store_id") || "");
+        const priceCents = priceToCents(String(formData.get("price") || ""));
+        if (!storeID || Number.isNaN(priceCents) || priceCents < 0) {
+          itemMessage.textContent = "Revisa el comercio y el precio.";
+          itemMessage.classList.add("error");
+          return;
+        }
+
+        let selectedCategory;
+        try {
+          selectedCategory = await createCategoryFromItemField(storeID);
+        } catch (error) {
+          if (error.message === "category_required") {
+            itemMessage.textContent = "Elegir o escribir una categoria para el producto.";
+          } else if (error.message === "category_create_forbidden") {
+            itemMessage.textContent = "Esa categoria no existe. El duenio de la cuenta tiene que crearla.";
+          } else {
+            itemMessage.textContent = "No pudimos crear la categoria.";
+          }
+          itemMessage.classList.add("error");
+          itemCategoryInput.focus();
+          return;
+        }
+
+        let imageUploadID = activeItemImageUploadID;
+        if (pendingImage) {
+          try {
+            itemMessage.textContent = "Subiendo imagen optimizada...";
+            imageUploadID = "";
+            const completedUpload = await ImageUploadPipeline.uploadProcessedImage(pendingImage, {
+              authHeaders: headers(),
+              presignEndpoint: "/menu/api/user/uploads/images",
+              completeEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/complete`
+            });
+            imageUploadID = completedUpload.id;
+          } catch (error) {
+            itemMessage.textContent = error.message === "object_store_unavailable"
+              ? "MinIO no esta disponible. Revisa que el storage este levantado."
+              : "No pudimos procesar o subir la imagen.";
+            itemMessage.classList.add("error");
+            return;
+          }
+        }
+
+        try {
+          await request(itemID ? `/menu/api/user/items/${itemID}` : "/menu/api/user/items", {
+            method: itemID ? "PUT" : "POST",
+            body: JSON.stringify({
+              store_id: storeID,
+              name: String(formData.get("item_name") || "").trim(),
+              description: String(formData.get("item_description") || "").trim(),
+              price_cents: priceCents,
+              category_id: selectedCategory.id,
+              promo_label: String(formData.get("promo_label") || "").trim(),
+              image_upload_id: imageUploadID,
+              active: document.querySelector("#item_active").checked,
+              sort_order: sortOrderValue(formData.get("sort_order"))
+            })
+          });
+        } catch (error) {
+          itemMessage.textContent = itemID ? "No pudimos guardar el producto." : "No pudimos agregar el producto.";
+          itemMessage.classList.add("error");
+          return;
+        }
+
+        resetItemForm(storeID);
+        itemMessage.textContent = itemID ? "Producto guardado." : "Producto agregado.";
+        itemMessage.className = "auth-message success";
+        void loadItems(storeID);
+      });
+
+      document.querySelector("#employee-form").addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const formData = new FormData(form);
+        employeeMessage.textContent = "";
+        employeeMessage.className = "auth-message";
+
+        try {
+          await request("/menu/api/user/employees", {
+            method: "POST",
+            body: JSON.stringify({
+              username: String(formData.get("username") || "").trim(),
+              password: String(formData.get("password") || "")
+            })
+          });
+        } catch (error) {
+          employeeMessage.textContent = "No pudimos crear el empleado.";
+          employeeMessage.classList.add("error");
+          return;
+        }
+
+        form.reset();
+        employeeMessage.textContent = "Empleado creado.";
+        employeeMessage.className = "auth-message success";
+        void loadEmployees();
+      });
+
+      storesList.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-delete-store]");
+        if (!button) {
+          return;
+        }
+
+        const storeID = button.dataset.deleteStore;
+        if (!window.confirm("Eliminar este comercio?")) {
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = "Eliminando...";
+
+        try {
+          await request(`/menu/api/user/stores/${storeID}`, { method: "DELETE" });
+          await loadStores();
+        } catch (error) {
+          storesState.textContent = "No pudimos eliminar el comercio.";
+          storesState.className = "dashboard-state error-state";
+          button.disabled = false;
+          button.textContent = "Eliminar";
+        }
+      });
+
+      categoriesList.addEventListener("click", async (event) => {
+        const button = event.target.closest("[data-delete-category]");
+        if (!button) {
+          return;
+        }
+
+        const categoryID = button.dataset.deleteCategory;
+        if (!window.confirm("Eliminar esta categoria? Los productos quedaran sin categoria.")) {
+          return;
+        }
+
+        button.disabled = true;
+        button.textContent = "Eliminando...";
+
+        try {
+          await request(`/menu/api/user/categories/${categoryID}`, { method: "DELETE" });
+          await loadCategories(categoryStoreSelect.value);
+          if (categoryStoreSelect.value === storeSelect.value) {
+            await loadItems(storeSelect.value);
+          }
+        } catch (error) {
+          categoriesState.textContent = "No pudimos eliminar la categoria.";
+          categoriesState.className = "dashboard-state error-state";
+          button.disabled = false;
+          button.textContent = "Eliminar";
+        }
+      });
+
+      itemsList.addEventListener("click", async (event) => {
+        const editButton = event.target.closest("[data-edit-item]");
+        const deleteButton = event.target.closest("[data-delete-item]");
+
+        if (editButton) {
+          const product = items.find((candidate) => candidate.id === editButton.dataset.editItem);
+          if (!product) {
+            return;
+          }
+          itemForm.item_id.value = product.id;
+          storeSelect.value = product.store_id;
+          itemForm.item_name.value = product.name;
+          itemForm.item_description.value = product.description || "";
+          itemForm.price.value = centsToPrice(product.price_cents);
+          renderCategoryOptions(product.category_id || "", product.category_name || "");
+          itemForm.promo_label.value = product.promo_label || "";
+          itemForm.sort_order.value = String(product.sort_order || 0);
+          document.querySelector("#item_active").checked = product.active;
+          activeItemImageUploadID = product.image_upload_id || "";
+          clearImagePreview();
+          pendingImage = null;
+          showCurrentImage(product);
+          itemFormTitle.textContent = "Editar producto";
+          itemSubmit.textContent = "Guardar cambios";
+          cancelItemEdit.hidden = false;
+          setActiveSection("items");
+          itemForm.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+
+        if (!deleteButton) {
+          return;
+        }
+
+        const itemID = deleteButton.dataset.deleteItem;
+        if (!window.confirm("Eliminar este producto?")) {
+          return;
+        }
+
+        deleteButton.disabled = true;
+        deleteButton.textContent = "Eliminando...";
+
+        try {
+          await request(`/menu/api/user/items/${itemID}`, { method: "DELETE" });
+          await loadItems(storeSelect.value);
+        } catch (error) {
+          itemsState.textContent = "No pudimos eliminar el producto.";
+          itemsState.className = "dashboard-state error-state";
+          deleteButton.disabled = false;
+          deleteButton.textContent = "Eliminar";
+        }
+      });
+
+      storeSelect.addEventListener("change", () => {
+        resetItemForm(storeSelect.value);
+        categoryStoreSelect.value = storeSelect.value;
+        appearanceStoreSelect.value = storeSelect.value;
+        syncAppearanceForm(selectedStore());
+        void loadCategories(storeSelect.value).then(() => loadItems(storeSelect.value));
+      });
+
+      categoryStoreSelect.addEventListener("change", () => {
+        if (categoryStoreSelect.value) {
+          storeSelect.value = categoryStoreSelect.value;
+        }
+        resetItemForm(storeSelect.value);
+        void loadCategories(categoryStoreSelect.value).then(() => loadItems(storeSelect.value));
+      });
+
+      appearanceStoreSelect.addEventListener("change", () => {
+        syncAppearanceForm(selectedStore());
+      });
+
+      cancelItemEdit.addEventListener("click", () => {
+        resetItemForm(storeSelect.value);
+      });
+
+      removeItemImage.addEventListener("click", () => {
+        clearImagePreview();
+        pendingImage = null;
+        activeItemImageUploadID = "";
+        itemImageInput.value = "";
+      });
+
+      removeCoverImage.addEventListener("click", () => {
+        clearCoverPreview();
+        pendingCoverImage = null;
+        activeCoverImageUploadID = "";
+        coverImageInput.value = "";
+      });
+
+      itemImageInput.addEventListener("change", async () => {
+        clearImagePreview();
+        pendingImage = null;
+        activeItemImageUploadID = "";
+        itemMessage.textContent = "";
+        itemMessage.className = "auth-message";
+
+        const file = itemImageInput.files && itemImageInput.files[0];
+        if (!file) {
+          return;
+        }
+
+        try {
+          pendingImage = await ImageUploadPipeline.processImageFile(file);
+          showPendingImagePreview();
+        } catch (error) {
+          itemImageInput.value = "";
+          itemImageFileName.textContent = "JPG, PNG o WebP hasta 15 MB";
+          itemMessage.textContent = "No pudimos procesar la imagen. Usa JPG, PNG o WebP menor a 15 MB.";
+          itemMessage.classList.add("error");
+        }
+      });
+
+      coverImageInput.addEventListener("change", async () => {
+        clearCoverPreview();
+        pendingCoverImage = null;
+        activeCoverImageUploadID = "";
+        appearanceMessage.textContent = "";
+        appearanceMessage.className = "auth-message";
+
+        const file = coverImageInput.files && coverImageInput.files[0];
+        if (!file) {
+          return;
+        }
+
+        try {
+          pendingCoverImage = await ImageUploadPipeline.processImageFile(file);
+          showPendingCoverPreview();
+        } catch (error) {
+          coverImageInput.value = "";
+          coverImageFileName.textContent = "JPG, PNG o WebP hasta 15 MB";
+          appearanceMessage.textContent = "No pudimos procesar la imagen superior. Usa JPG, PNG o WebP menor a 15 MB.";
+          appearanceMessage.classList.add("error");
+        }
+      });
+
+      appearanceForm.theme_preset.addEventListener("change", () => {
+        appearancePreview.dataset.theme = appearanceForm.theme_preset.value;
+      });
+
+      appearanceForm.accent_color.addEventListener("change", () => {
+        appearancePreview.dataset.accent = appearanceForm.accent_color.value;
+      });
+
+      sectionButtons.forEach((button) => {
+        button.addEventListener("click", () => {
+          setActiveSection(button.dataset.sectionButton);
+        });
+      });
+
+      document.querySelector("#refresh-stores").addEventListener("click", loadStores);
+      document.querySelector("#refresh-items").addEventListener("click", () => loadItems(storeSelect.value));
+      document.querySelector("#refresh-categories").addEventListener("click", () => loadCategories(categoryStoreSelect.value));
+      document.querySelector("#refresh-appearance").addEventListener("click", () => syncAppearanceForm(selectedStore()));
+      document.querySelector("#refresh-employees").addEventListener("click", loadEmployees);
+      document.querySelector("#logout").addEventListener("click", logout);
+      load();
+    }
+  </script>
+</body>
+</html>

@@ -23,7 +23,7 @@ type PageRenderer interface {
 
 func NewModule(pool *pgxpool.Pool, media *mediaservice.MediaService, auth *iamservice.AuthService, renderer PageRenderer, logger *slog.Logger) *Module {
 	repo := qraliaspostgres.NewRepository(pool)
-	svc := service.New(repo)
+	svc := service.New(repo, media)
 	handler := qraliashttp.NewHandler(svc, media, auth, renderer, logger.With("module", "qralias_handler"))
 
 	return &Module{

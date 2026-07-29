@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base32"
+	"errors"
 	"strings"
 	"time"
 
@@ -16,26 +17,46 @@ type Service interface {
 	CreatePage(ctx context.Context, userID string, title string, description string, whatsappPhone string) (*entity.Page, error)
 	ListPages(ctx context.Context, userID string) ([]entity.Page, error)
 	ListAllPages(ctx context.Context) ([]entity.Page, error)
+	GetPageByPublicID(ctx context.Context, publicID string) (*entity.Page, error)
 	UpdatePage(ctx context.Context, userID string, pageID string, title string, description string, whatsappPhone string) (*entity.Page, error)
 	UpdatePageLogo(ctx context.Context, userID string, pageID string, logoUploadID string) (*entity.Page, error)
 	AddAlias(ctx context.Context, userID string, pageID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error)
 	GetPublicPage(ctx context.Context, publicID string) (*entity.PublicPage, error)
+	CreateReceipt(ctx context.Context, userID string, pageID string, uploadID string) (*entity.Receipt, error)
+	ListReceipts(ctx context.Context, userID string) ([]entity.Receipt, error)
+	GetActiveReceipt(ctx context.Context, receiptID string) (*entity.Receipt, error)
+	DeleteReceipt(ctx context.Context, userID string, receiptID string) (*entity.Receipt, error)
+	CleanupExpiredReceipts(ctx context.Context, limit int) (int, error)
+}
+
+type ObjectDeleter interface {
+	DeleteObject(ctx context.Context, bucket string, objectKey string) error
 }
 
 type QRaliasService struct {
 	repo        repository.Repository
+	objects     ObjectDeleter
 	now         func() time.Time
 	newID       func() string
 	newPublicID func() (string, error)
 }
 
-func New(repo repository.Repository) *QRaliasService {
-	return &QRaliasService{
+const (
+	receiptTTL               = 5 * time.Hour
+	defaultReceiptCleanLimit = 100
+)
+
+func New(repo repository.Repository, objectDeleters ...ObjectDeleter) *QRaliasService {
+	svc := &QRaliasService{
 		repo:        repo,
 		now:         time.Now,
 		newID:       uuid.NewString,
 		newPublicID: newPublicID,
 	}
+	if len(objectDeleters) > 0 {
+		svc.objects = objectDeleters[0]
+	}
+	return svc
 }
 
 func (s *QRaliasService) CreatePage(ctx context.Context, userID string, title string, description string, whatsappPhone string) (*entity.Page, error) {
@@ -79,6 +100,14 @@ func (s *QRaliasService) ListPages(ctx context.Context, userID string) ([]entity
 
 func (s *QRaliasService) ListAllPages(ctx context.Context) ([]entity.Page, error) {
 	return s.repo.ListAllPages(ctx)
+}
+
+func (s *QRaliasService) GetPageByPublicID(ctx context.Context, publicID string) (*entity.Page, error) {
+	publicID = strings.TrimSpace(publicID)
+	if publicID == "" {
+		return nil, entity.ErrNotFound
+	}
+	return s.repo.GetPageByPublicID(ctx, publicID)
 }
 
 func (s *QRaliasService) UpdatePage(ctx context.Context, userID string, pageID string, title string, description string, whatsappPhone string) (*entity.Page, error) {
@@ -137,6 +166,128 @@ func (s *QRaliasService) GetPublicPage(ctx context.Context, publicID string) (*e
 		return nil, entity.ErrNotFound
 	}
 	return s.repo.GetPublicPage(ctx, publicID)
+}
+
+func (s *QRaliasService) CreateReceipt(ctx context.Context, userID string, pageID string, uploadID string) (*entity.Receipt, error) {
+	userID = strings.TrimSpace(userID)
+	pageID = strings.TrimSpace(pageID)
+	uploadID = strings.TrimSpace(uploadID)
+	if userID == "" || pageID == "" || uploadID == "" {
+		return nil, entity.ErrInvalidInput
+	}
+
+	if _, err := s.repo.GetPageByIDForUser(ctx, pageID, userID); err != nil {
+		return nil, err
+	}
+	if existing, err := s.repo.GetReceiptByUploadID(ctx, uploadID); err == nil {
+		if existing.UserID != userID || existing.PageID != pageID || existing.DeletedAt != nil {
+			return nil, entity.ErrInvalidInput
+		}
+		return existing, nil
+	} else if !errors.Is(err, entity.ErrNotFound) {
+		return nil, err
+	}
+
+	now := s.now()
+	receipt := &entity.Receipt{
+		ID:        s.newID(),
+		PageID:    pageID,
+		UserID:    userID,
+		UploadID:  uploadID,
+		CreatedAt: now,
+		ExpiresAt: now.Add(receiptTTL),
+	}
+	if err := s.repo.CreateReceipt(ctx, receipt); err != nil {
+		return nil, err
+	}
+	return s.repo.GetReceipt(ctx, receipt.ID)
+}
+
+func (s *QRaliasService) ListReceipts(ctx context.Context, userID string) ([]entity.Receipt, error) {
+	userID = strings.TrimSpace(userID)
+	if userID == "" {
+		return nil, entity.ErrInvalidInput
+	}
+	_, _ = s.CleanupExpiredReceipts(ctx, defaultReceiptCleanLimit)
+	return s.repo.ListReceiptsByUser(ctx, userID, s.now())
+}
+
+func (s *QRaliasService) GetActiveReceipt(ctx context.Context, receiptID string) (*entity.Receipt, error) {
+	receiptID = strings.TrimSpace(receiptID)
+	if receiptID == "" {
+		return nil, entity.ErrNotFound
+	}
+
+	receipt, err := s.repo.GetReceipt(ctx, receiptID)
+	if err != nil {
+		return nil, err
+	}
+	if receipt.DeletedAt != nil {
+		return nil, entity.ErrNotFound
+	}
+	if !receipt.ExpiresAt.After(s.now()) {
+		_, _ = s.DeleteReceipt(ctx, receipt.UserID, receipt.ID)
+		return nil, entity.ErrNotFound
+	}
+	return receipt, nil
+}
+
+func (s *QRaliasService) DeleteReceipt(ctx context.Context, userID string, receiptID string) (*entity.Receipt, error) {
+	userID = strings.TrimSpace(userID)
+	receiptID = strings.TrimSpace(receiptID)
+	if userID == "" || receiptID == "" {
+		return nil, entity.ErrInvalidInput
+	}
+
+	receipt, err := s.repo.GetReceiptForUser(ctx, receiptID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if receipt.DeletedAt != nil {
+		return nil, entity.ErrNotFound
+	}
+
+	if err := s.deleteReceiptObject(ctx, receipt); err != nil {
+		return nil, err
+	}
+	return s.repo.MarkReceiptDeleted(ctx, receipt.ID, receipt.UserID, s.now())
+}
+
+func (s *QRaliasService) CleanupExpiredReceipts(ctx context.Context, limit int) (int, error) {
+	if limit <= 0 {
+		limit = defaultReceiptCleanLimit
+	}
+	receipts, err := s.repo.ListExpiredReceipts(ctx, s.now(), limit)
+	if err != nil {
+		return 0, err
+	}
+
+	deleted := 0
+	var firstErr error
+	for i := range receipts {
+		receipt := receipts[i]
+		if err := s.deleteReceiptObject(ctx, &receipt); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		if _, err := s.repo.MarkReceiptDeleted(ctx, receipt.ID, receipt.UserID, s.now()); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		deleted++
+	}
+	return deleted, firstErr
+}
+
+func (s *QRaliasService) deleteReceiptObject(ctx context.Context, receipt *entity.Receipt) error {
+	if s.objects == nil {
+		return nil
+	}
+	return s.objects.DeleteObject(ctx, receipt.Bucket, receipt.ObjectKey)
 }
 
 func newPublicID() (string, error) {

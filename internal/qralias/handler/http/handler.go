@@ -3,6 +3,7 @@ package http
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	nethttp "net/http"
@@ -20,10 +21,15 @@ type QRaliasService interface {
 	CreatePage(ctx context.Context, userID string, title string, description string, whatsappPhone string) (*entity.Page, error)
 	ListPages(ctx context.Context, userID string) ([]entity.Page, error)
 	ListAllPages(ctx context.Context) ([]entity.Page, error)
+	GetPageByPublicID(ctx context.Context, publicID string) (*entity.Page, error)
 	UpdatePage(ctx context.Context, userID string, pageID string, title string, description string, whatsappPhone string) (*entity.Page, error)
 	UpdatePageLogo(ctx context.Context, userID string, pageID string, logoUploadID string) (*entity.Page, error)
 	AddAlias(ctx context.Context, userID string, pageID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error)
 	GetPublicPage(ctx context.Context, publicID string) (*entity.PublicPage, error)
+	CreateReceipt(ctx context.Context, userID string, pageID string, uploadID string) (*entity.Receipt, error)
+	ListReceipts(ctx context.Context, userID string) ([]entity.Receipt, error)
+	GetActiveReceipt(ctx context.Context, receiptID string) (*entity.Receipt, error)
+	DeleteReceipt(ctx context.Context, userID string, receiptID string) (*entity.Receipt, error)
 }
 
 type MediaService interface {
@@ -58,6 +64,9 @@ func (h *Handler) RegisterRoutes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("GET /qralias/login", h.loginPage)
 	mux.HandleFunc("GET /qralias/user", h.userPage)
 	mux.HandleFunc("GET /qralias/media/images/{uploadID}", h.serveImage)
+	mux.HandleFunc("GET /qralias/comprobantes/{receiptID}", h.receiptPage)
+	mux.HandleFunc("GET /qralias/comprobantes/{receiptID}/image", h.serveReceiptImage)
+	mux.HandleFunc("GET /qralias/comprobantes/{receiptID}/download", h.downloadReceipt)
 	mux.HandleFunc("GET /qralias/{publicID}", h.publicPage)
 	mux.HandleFunc("POST /qralias/api/user/pages", h.createPage)
 	mux.HandleFunc("GET /qralias/api/user/pages", h.listPages)
@@ -66,6 +75,10 @@ func (h *Handler) RegisterRoutes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("POST /qralias/api/user/pages/{pageID}/aliases", h.addAlias)
 	mux.HandleFunc("POST /qralias/api/user/uploads/images", h.createImageUpload)
 	mux.HandleFunc("POST /qralias/api/user/uploads/images/{uploadID}/complete", h.completeImageUpload)
+	mux.HandleFunc("POST /qralias/api/public/pages/{publicID}/receipts/uploads", h.createReceiptUpload)
+	mux.HandleFunc("POST /qralias/api/public/pages/{publicID}/receipts/uploads/{uploadID}/complete", h.completeReceiptUpload)
+	mux.HandleFunc("GET /qralias/api/user/receipts", h.listReceipts)
+	mux.HandleFunc("DELETE /qralias/api/user/receipts/{receiptID}", h.deleteReceipt)
 	mux.HandleFunc("GET /qralias/api/admin/pages", h.adminListPages)
 }
 
@@ -283,6 +296,135 @@ func (h *Handler) serveImage(w nethttp.ResponseWriter, r *nethttp.Request) {
 	_, _ = io.Copy(w, reader)
 }
 
+func (h *Handler) createReceiptUpload(w nethttp.ResponseWriter, r *nethttp.Request) {
+	page, err := h.service.GetPageByPublicID(r.Context(), r.PathValue("publicID"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	var req mediaservice.ImageUploadRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, nethttp.StatusBadRequest, "invalid_request_body")
+		return
+	}
+	req.ObjectPrefix = mediaservice.ObjectPrefixQRaliasReceipts
+
+	upload, err := h.media.CreateImageUpload(r.Context(), page.UserID, req)
+	if err != nil {
+		h.writeMediaError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusCreated, upload)
+}
+
+func (h *Handler) completeReceiptUpload(w nethttp.ResponseWriter, r *nethttp.Request) {
+	page, err := h.service.GetPageByPublicID(r.Context(), r.PathValue("publicID"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	upload, err := h.media.CompleteImageUpload(r.Context(), page.UserID, r.PathValue("uploadID"))
+	if err != nil {
+		h.writeMediaError(w, err)
+		return
+	}
+
+	receipt, err := h.service.CreateReceipt(r.Context(), page.UserID, page.ID, upload.ID)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusCreated, withReceiptURL(receipt))
+}
+
+func (h *Handler) receiptPage(w nethttp.ResponseWriter, r *nethttp.Request) {
+	receipt, err := h.service.GetActiveReceipt(r.Context(), r.PathValue("receiptID"))
+	if err != nil {
+		if errors.Is(err, entity.ErrNotFound) {
+			nethttp.NotFound(w, r)
+			return
+		}
+		h.writeError(w, err)
+		return
+	}
+
+	h.renderer.Render(w, "app.html", appPage("qralias-receipt", "Comprobante - QR Alias", withReceiptURL(receipt)))
+}
+
+func (h *Handler) serveReceiptImage(w nethttp.ResponseWriter, r *nethttp.Request) {
+	receipt, err := h.service.GetActiveReceipt(r.Context(), r.PathValue("receiptID"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	upload, reader, err := h.media.OpenCompletedImage(r.Context(), receipt.UploadID)
+	if err != nil {
+		h.writeMediaError(w, err)
+		return
+	}
+	defer reader.Close()
+
+	w.Header().Set("Content-Type", upload.ContentType)
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("inline; filename=%q", receiptDownloadName(receipt)))
+	_, _ = io.Copy(w, reader)
+}
+
+func (h *Handler) downloadReceipt(w nethttp.ResponseWriter, r *nethttp.Request) {
+	receipt, err := h.service.GetActiveReceipt(r.Context(), r.PathValue("receiptID"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	upload, reader, err := h.media.OpenCompletedImage(r.Context(), receipt.UploadID)
+	if err != nil {
+		h.writeMediaError(w, err)
+		return
+	}
+	defer reader.Close()
+
+	w.Header().Set("Content-Type", upload.ContentType)
+	w.Header().Set("Cache-Control", "private, max-age=300")
+	w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=%q", receiptDownloadName(receipt)))
+	_, _ = io.Copy(w, reader)
+}
+
+func (h *Handler) listReceipts(w nethttp.ResponseWriter, r *nethttp.Request) {
+	user, ok := h.userFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	receipts, err := h.service.ListReceipts(r.Context(), user.ID)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusOK, map[string]any{"receipts": withReceiptURLs(receipts)})
+}
+
+func (h *Handler) deleteReceipt(w nethttp.ResponseWriter, r *nethttp.Request) {
+	user, ok := h.userFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	receipt, err := h.service.DeleteReceipt(r.Context(), user.ID, r.PathValue("receiptID"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusOK, withReceiptURL(receipt))
+}
+
 func (h *Handler) adminListPages(w nethttp.ResponseWriter, r *nethttp.Request) {
 	user, ok := h.userFromRequest(w, r)
 	if !ok {
@@ -319,6 +461,8 @@ func (h *Handler) writeError(w nethttp.ResponseWriter, err error) {
 		httpx.WriteError(w, nethttp.StatusNotFound, "not_found")
 	case errors.Is(err, entity.ErrForbidden):
 		httpx.WriteError(w, nethttp.StatusForbidden, "forbidden")
+	case mediaservice.IsObjectStoreUnavailable(err):
+		httpx.WriteError(w, nethttp.StatusServiceUnavailable, "object_store_unavailable")
 	default:
 		h.logger.Error("qralias handler error", "error", err)
 		httpx.WriteError(w, nethttp.StatusInternalServerError, "internal_error")
@@ -370,6 +514,35 @@ func qraliasImageURL(uploadID string) string {
 		return ""
 	}
 	return "/qralias/media/images/" + url.PathEscape(uploadID)
+}
+
+func withReceiptURLs(receipts []entity.Receipt) []entity.Receipt {
+	for i := range receipts {
+		receipts[i] = withReceiptURL(&receipts[i])
+	}
+	return receipts
+}
+
+func withReceiptURL(receipt *entity.Receipt) entity.Receipt {
+	if receipt == nil {
+		return entity.Receipt{}
+	}
+	next := *receipt
+	receiptID := url.PathEscape(strings.TrimSpace(next.ID))
+	if receiptID == "" {
+		return next
+	}
+	next.PublicURL = "/qralias/comprobantes/" + receiptID
+	next.ImageURL = next.PublicURL + "/image"
+	next.DownloadURL = next.PublicURL + "/download"
+	return next
+}
+
+func receiptDownloadName(receipt *entity.Receipt) string {
+	if receipt == nil || strings.TrimSpace(receipt.ID) == "" {
+		return "comprobante.webp"
+	}
+	return "comprobante-" + strings.TrimSpace(receipt.ID) + ".webp"
 }
 
 type authLoginPage struct {

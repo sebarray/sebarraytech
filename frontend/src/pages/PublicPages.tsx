@@ -1,8 +1,8 @@
 import type React from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Copy, ExternalLink, ImagePlus, Minus, Plus, Send, ShoppingCart, Trash2, X } from "lucide-react";
-import type { Alias, PublicMenu, PublicQRPage } from "../lib/types";
-import { cn, copyTextToClipboard, money } from "../lib/utils";
+import { Check, ChevronDown, Clock, Copy, Download, ExternalLink, ImagePlus, Minus, Plus, Send, ShoppingCart, Trash2, X } from "lucide-react";
+import type { Alias, ProcessedImage, PublicMenu, PublicQRPage, Receipt } from "../lib/types";
+import { absoluteURL, cn, copyTextToClipboard, formatBytes, money } from "../lib/utils";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent } from "../components/ui/card";
@@ -15,11 +15,14 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
   const [copied, setCopied] = useState("");
   const [paymentAppAlias, setPaymentAppAlias] = useState<Alias | null>(null);
   const [copyError, setCopyError] = useState("");
-  const [receiptFile, setReceiptFile] = useState<File | null>(null);
-  const [receiptPreviewURL, setReceiptPreviewURL] = useState("");
+  const [receiptProcessed, setReceiptProcessed] = useState<ProcessedImage | null>(null);
   const [receiptError, setReceiptError] = useState("");
   const [receiptMessage, setReceiptMessage] = useState("");
+  const [receiptPhoneCopied, setReceiptPhoneCopied] = useState(false);
+  const [receiptBusy, setReceiptBusy] = useState(false);
+  const [receiptLink, setReceiptLink] = useState("");
   const { mode, toggleMode } = useThemeMode();
+  const receiptWhatsappPhone = page.page.whatsapp_phone.trim();
 
   async function copy(alias: Alias) {
     const didCopy = await copyTextToClipboard(alias.copy_value);
@@ -54,9 +57,10 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
     const input = event.currentTarget;
     const file = input.files?.[0] || null;
     setReceiptMessage("");
+    setReceiptLink("");
 
     if (!file) {
-      setReceiptFile(null);
+      clearReceiptProcessed();
       setReceiptError("");
       return;
     }
@@ -64,76 +68,103 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
     const error = await validateReceiptImage(file);
     if (error) {
       input.value = "";
-      setReceiptFile(null);
+      clearReceiptProcessed();
       setReceiptError(error);
       return;
     }
 
-    setReceiptError("");
-    setReceiptFile(file);
-  }
-
-  async function shareReceiptImage() {
-    setReceiptMessage("");
-
-    if (!receiptFile) {
-      setReceiptError("No se seleccionó una imagen.");
-      return;
-    }
-
-    const error = await validateReceiptImage(receiptFile);
-    if (error) {
-      setReceiptError(error);
-      return;
-    }
-
-    if (!window.isSecureContext) {
-      setReceiptError("Para adjuntar una imagen, abri esta pagina con HTTPS. En HTTP por IP local el navegador bloquea compartir archivos.");
-      return;
-    }
-
-    if (typeof navigator.share !== "function") {
-      setReceiptError("Este navegador no soporta compartir archivos desde la web.");
-      return;
-    }
-
-    const files = [receiptFile];
-    if (typeof navigator.canShare !== "function" || !navigator.canShare({ files })) {
-      setReceiptError("Este navegador no permite compartir imágenes como archivo adjunto.");
+    if (!window.ImageUploadPipeline) {
+      input.value = "";
+      clearReceiptProcessed();
+      setReceiptError("No esta disponible el optimizador de imagenes.");
       return;
     }
 
     try {
-      await navigator.share({
-        files,
-        title: "Comprobante de pago",
-        text: "Hola, te envío el comprobante de pago."
+      const processed = await window.ImageUploadPipeline.processImageFile(file);
+      setReceiptProcessed((current) => {
+        if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+        return processed;
       });
       setReceiptError("");
-      setReceiptMessage(
-        page.page.whatsapp_phone
-          ? `Menu de compartir abierto. Elegi WhatsApp y envia el archivo a ${page.page.whatsapp_phone}.`
-          : "Menu de compartir abierto. Elegi WhatsApp y el contacto."
-      );
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") {
-        setReceiptError("");
-        return;
-      }
-      setReceiptError("No pudimos abrir el menú para compartir el comprobante.");
+    } catch {
+      input.value = "";
+      clearReceiptProcessed();
+      setReceiptError("No pudimos procesar la imagen. Usa JPG, PNG o WebP menor a 10 MB.");
     }
   }
 
-  useEffect(() => {
-    if (!receiptFile) {
-      setReceiptPreviewURL("");
+  async function uploadReceiptAndOpenWhatsApp() {
+    setReceiptMessage("");
+    setReceiptLink("");
+
+    if (!receiptWhatsappPhone) {
+      setReceiptError("Esta pagina no tiene WhatsApp de comprobantes cargado.");
       return;
     }
 
-    const url = URL.createObjectURL(receiptFile);
-    setReceiptPreviewURL(url);
-    return () => URL.revokeObjectURL(url);
-  }, [receiptFile]);
+    if (!receiptProcessed) {
+      setReceiptError("No se seleccionó una imagen.");
+      return;
+    }
+
+    if (!window.ImageUploadPipeline) {
+      setReceiptError("No esta disponible el optimizador de imagenes.");
+      return;
+    }
+
+    const whatsappURL = buildWhatsAppReceiptURL(receiptWhatsappPhone, "");
+    if (!whatsappURL) {
+      setReceiptError("El WhatsApp cargado no parece valido.");
+      return;
+    }
+
+    setReceiptBusy(true);
+    setReceiptError("");
+    try {
+      const receipt = await window.ImageUploadPipeline.uploadProcessedImage<Receipt>(receiptProcessed, {
+        presignEndpoint: `/qralias/api/public/pages/${page.page.public_id}/receipts/uploads`,
+        completeEndpoint: (uploadID) => `/qralias/api/public/pages/${page.page.public_id}/receipts/uploads/${uploadID}/complete`
+      });
+      const receiptURL = absoluteURL(receipt.public_url);
+      const message = receiptWhatsAppMessage(receiptURL);
+      await copyTextToClipboard(message);
+      setReceiptLink(receiptURL);
+      setReceiptMessage("Comprobante cargado. El mensaje quedo copiado y se abre WhatsApp con el link temporal.");
+      window.location.href = buildWhatsAppReceiptURL(receiptWhatsappPhone, message) || whatsappURL;
+    } catch {
+      setReceiptError("No pudimos subir el comprobante. Revisa la imagen o intenta nuevamente.");
+    } finally {
+      setReceiptBusy(false);
+    }
+  }
+
+  function clearReceiptProcessed() {
+    setReceiptProcessed((current) => {
+      if (current?.previewUrl) URL.revokeObjectURL(current.previewUrl);
+      return null;
+    });
+  }
+
+  async function copyReceiptPhone() {
+    if (!receiptWhatsappPhone) return;
+
+    const didCopy = await copyTextToClipboard(receiptWhatsappPhone);
+    if (didCopy) {
+      setReceiptPhoneCopied(true);
+      setReceiptError("");
+      setReceiptMessage("WhatsApp de comprobantes copiado.");
+      window.setTimeout(() => setReceiptPhoneCopied(false), 1300);
+      return;
+    }
+
+    setReceiptMessage("");
+    setReceiptError("No pudimos copiar el WhatsApp. Copialo manualmente.");
+  }
+
+  useEffect(() => () => {
+    if (receiptProcessed?.previewUrl) URL.revokeObjectURL(receiptProcessed.previewUrl);
+  }, [receiptProcessed?.previewUrl]);
 
   useEffect(() => {
     if (!paymentAppAlias) return;
@@ -232,14 +263,22 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
           <div className="space-y-4">
             <div>
               <h2 id="receipt-share-title" className="font-display text-2xl font-semibold">Comprobante de pago</h2>
-              <p className="mt-2 text-sm text-muted-foreground">JPG, PNG o WebP. Máximo 10 MB.</p>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Se sube de forma temporal y se comparte por WhatsApp como link. Vence en 5 horas.
+              </p>
             </div>
 
             <div className="rounded-md border border-border bg-card px-3 py-3 text-sm text-muted-foreground">
-              {page.page.whatsapp_phone ? (
-                <p>
-                  WhatsApp de comprobantes: <span className="font-semibold text-foreground">{page.page.whatsapp_phone}</span>
-                </p>
+              {receiptWhatsappPhone ? (
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <p>
+                    WhatsApp de comprobantes: <span className="font-semibold text-foreground">{receiptWhatsappPhone}</span>
+                  </p>
+                  <Button type="button" variant="outline" size="sm" onClick={() => void copyReceiptPhone()}>
+                    {receiptPhoneCopied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+                    {receiptPhoneCopied ? "Copiado" : "Copiar numero"}
+                  </Button>
+                </div>
               ) : (
                 <p>Esta pagina todavia no tiene WhatsApp de comprobantes cargado.</p>
               )}
@@ -255,15 +294,17 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
               />
             </div>
 
-            {receiptPreviewURL ? (
+            {receiptProcessed ? (
               <figure className="overflow-hidden rounded-lg border border-border bg-card">
                 <img
                   className="max-h-80 w-full object-contain"
-                  src={receiptPreviewURL}
-                  alt="Vista previa del comprobante seleccionado"
+                  src={receiptProcessed.previewUrl}
+                  alt="Vista previa del comprobante optimizado"
                 />
                 <figcaption className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
-                  {receiptFile?.name} · {formatReceiptBytes(receiptFile?.size || 0)}
+                  {receiptProcessed.originalName} · Original {formatBytes(receiptProcessed.originalSize)} · Final {formatBytes(receiptProcessed.size)}
+                  {" · "}
+                  {receiptProcessed.width}x{receiptProcessed.height}px
                 </figcaption>
               </figure>
             ) : (
@@ -285,13 +326,77 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
                 {receiptMessage}
               </p>
             ) : null}
+            {receiptLink ? (
+              <div className="rounded-md border border-border bg-card px-3 py-3 text-sm">
+                <p className="font-semibold text-foreground">Link del comprobante</p>
+                <a className="mt-1 block break-all text-primary" href={receiptLink} target="_blank" rel="noreferrer">
+                  {receiptLink}
+                </a>
+              </div>
+            ) : null}
 
-            <Button className="w-full" onClick={() => void shareReceiptImage()}>
+            <Button
+              className="w-full"
+              disabled={receiptBusy || !receiptProcessed}
+              aria-busy={receiptBusy}
+              onClick={() => void uploadReceiptAndOpenWhatsApp()}
+            >
               <Send className="h-4 w-4" aria-hidden="true" />
-              Enviar comprobante por WhatsApp
+              {receiptBusy ? "Subiendo comprobante..." : "Subir y enviar link por WhatsApp"}
             </Button>
           </div>
         </section>
+      </section>
+    </main>
+  );
+}
+
+export function QRAliasReceiptPage({ receipt }: { receipt: Receipt }) {
+  const { mode, toggleMode } = useThemeMode();
+  const expiresAt = formatDateTime(receipt.expires_at);
+
+  return (
+    <main className={cn(productThemeClass("qralias", mode), "min-h-dvh bg-background text-foreground")}>
+      <section className="container max-w-2xl py-10">
+        <div className="mb-4 flex justify-end">
+          <ThemeToggle mode={mode} onToggle={toggleMode} />
+        </div>
+
+        <div className="mb-6 border-b border-border pb-6">
+          <Badge variant="outline">Comprobante QR Alias</Badge>
+          <h1 className="mt-4 font-display text-4xl font-semibold">Comprobante de pago</h1>
+          <p className="mt-3 text-muted-foreground">{receipt.page_title}</p>
+          <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+            <Clock className="h-4 w-4" aria-hidden="true" />
+            Disponible hasta {expiresAt}
+          </p>
+        </div>
+
+        <figure className="overflow-hidden rounded-lg border border-border bg-card">
+          <img
+            className="max-h-[70dvh] w-full object-contain"
+            src={receipt.image_url}
+            alt="Comprobante de pago"
+          />
+          <figcaption className="border-t border-border px-3 py-2 text-xs text-muted-foreground">
+            {receipt.original_name} · {formatBytes(receipt.size_bytes)} · {receipt.width}x{receipt.height}px
+          </figcaption>
+        </figure>
+
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+          <Button asChild>
+            <a href={receipt.download_url}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Descargar
+            </a>
+          </Button>
+          <Button asChild variant="outline">
+            <a href={`/qralias/${receipt.page_public_id}`}>
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              Ver pagina de cobro
+            </a>
+          </Button>
+        </div>
       </section>
     </main>
   );
@@ -411,11 +516,28 @@ async function hasReceiptImageSignature(file: File) {
   return isJpeg || isPng || isWebP;
 }
 
-function formatReceiptBytes(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return "0 KB";
-  const units = ["B", "KB", "MB"];
-  const index = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  return `${(bytes / 1024 ** index).toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+function receiptWhatsAppMessage(receiptURL: string) {
+  return [
+    "Hola, te envio el comprobante de pago.",
+    receiptURL,
+    "El link vence en 5 horas."
+  ].join("\n");
+}
+
+function buildWhatsAppReceiptURL(phone: string, message: string) {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.length < 6) return "";
+  const text = message ? `?text=${encodeURIComponent(message)}` : "";
+  return `https://wa.me/${digits}${text}`;
+}
+
+function formatDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "la fecha indicada";
+  return new Intl.DateTimeFormat("es-AR", {
+    dateStyle: "short",
+    timeStyle: "short"
+  }).format(date);
 }
 
 type CartItem = {

@@ -1,10 +1,10 @@
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { Copy, ExternalLink, Link2, Phone, Plus, Printer, QrCode, RefreshCw, Save, Upload, X } from "lucide-react";
+import { Copy, Download, ExternalLink, Link2, Phone, Plus, Printer, QrCode, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { apiRequest, authHeaders } from "../lib/api";
-import { absoluteURL, copyTextToClipboard } from "../lib/utils";
-import { Actor, Alias, ProcessedImage, QRPage } from "../lib/types";
+import { absoluteURL, copyTextToClipboard, formatBytes } from "../lib/utils";
+import { Actor, Alias, ProcessedImage, QRPage, Receipt } from "../lib/types";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "../components/ui/card";
@@ -25,6 +25,8 @@ export function QRAliasDashboard() {
   const [message, setMessage] = useState<Message>({ text: "", tone: "muted" });
   const [qrPage, setQRPage] = useState<QRPage | null>(null);
   const [qrMessage, setQRMessage] = useState<Message>({ text: "", tone: "muted" });
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
+  const [receiptMessage, setReceiptMessage] = useState<Message>({ text: "", tone: "muted" });
 
   const selectedPage = useMemo(
     () => pages.find((page) => page.id === selectedPageID) || pages[0] || null,
@@ -45,8 +47,10 @@ export function QRAliasDashboard() {
     try {
       const me = await apiRequest<Actor>("/qralias/api/user/me", token);
       const data = await apiRequest<{ pages: QRPage[] }>("/qralias/api/user/pages", token);
+      const receiptData = await apiRequest<{ receipts: Receipt[] }>("/qralias/api/user/receipts", token);
       setActor(me);
       setPages(data.pages || []);
+      setReceipts(receiptData.receipts || []);
       setSelectedPageID((current) => current || data.pages?.[0]?.id || "");
     } catch {
       logout();
@@ -210,6 +214,30 @@ export function QRAliasDashboard() {
     );
   }
 
+  async function copyReceiptLink(receipt: Receipt) {
+    const didCopy = await copyTextToClipboard(absoluteURL(receipt.public_url));
+    setReceiptMessage(
+      didCopy
+        ? { text: "Link de comprobante copiado.", tone: "success" }
+        : { text: "No pudimos copiar el link automaticamente.", tone: "error" }
+    );
+  }
+
+  async function deleteReceipt(receiptID: string) {
+    if (!window.confirm("Eliminar este comprobante? Se borrara de MinIO.")) return;
+    setBusyAction(`delete-receipt-${receiptID}`);
+    setReceiptMessage({ text: "", tone: "muted" });
+    try {
+      await apiRequest<Receipt>(`/qralias/api/user/receipts/${receiptID}`, token, { method: "DELETE" });
+      setReceipts((current) => current.filter((receipt) => receipt.id !== receiptID));
+      setReceiptMessage({ text: "Comprobante eliminado.", tone: "success" });
+    } catch {
+      setReceiptMessage({ text: "No pudimos eliminar el comprobante.", tone: "error" });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
   return (
     <DashboardShell user={actor?.email} onLogout={logout} theme="qralias">
       <PageHeader
@@ -352,65 +380,130 @@ export function QRAliasDashboard() {
           <FormMessage message={message.text} tone={message.tone} />
         </div>
 
-        <section aria-labelledby="pages-title">
-          <div className="mb-4 flex items-center justify-between gap-3">
-            <h2 id="pages-title" className="font-display text-2xl font-semibold">Paginas</h2>
-            <Badge variant="outline">{pages.length} activas</Badge>
-          </div>
-          {loading ? (
-            <LoadingState label="Cargando paginas" />
-          ) : pages.length ? (
-            <div className="space-y-3">
-              {pages.map((page) => {
-                const href = `/qralias/${page.public_id}`;
-                return (
-                  <article key={page.id} className="surface-panel p-5">
-                    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <QrCode className="h-4 w-4 text-primary" aria-hidden="true" />
-                          <h3 className="font-display text-xl font-semibold">{page.title}</h3>
-                          <Badge variant={page.active ? "default" : "outline"}>{page.active ? "Activa" : "Inactiva"}</Badge>
+        <div className="space-y-8">
+          <section aria-labelledby="pages-title">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <h2 id="pages-title" className="font-display text-2xl font-semibold">Paginas</h2>
+              <Badge variant="outline">{pages.length} activas</Badge>
+            </div>
+            {loading ? (
+              <LoadingState label="Cargando paginas" />
+            ) : pages.length ? (
+              <div className="space-y-3">
+                {pages.map((page) => {
+                  const href = `/qralias/${page.public_id}`;
+                  return (
+                    <article key={page.id} className="surface-panel p-5">
+                      <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <QrCode className="h-4 w-4 text-primary" aria-hidden="true" />
+                            <h3 className="font-display text-xl font-semibold">{page.title}</h3>
+                            <Badge variant={page.active ? "default" : "outline"}>{page.active ? "Activa" : "Inactiva"}</Badge>
+                          </div>
+                          <p className="mt-2 text-sm text-muted-foreground">{page.description || "Sin descripcion"}</p>
+                          <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
+                            <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                            {page.whatsapp_phone ? `Comprobantes ${page.whatsapp_phone}` : "Sin WhatsApp de comprobantes"}
+                          </p>
+                          <p className="mt-3 break-all font-mono text-xs text-muted-foreground">{absoluteURL(href)}</p>
                         </div>
-                        <p className="mt-2 text-sm text-muted-foreground">{page.description || "Sin descripcion"}</p>
-                        <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
-                          <Phone className="h-3.5 w-3.5" aria-hidden="true" />
-                          {page.whatsapp_phone ? `Comprobantes ${page.whatsapp_phone}` : "Sin WhatsApp de comprobantes"}
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="outline" size="sm" onClick={() => {
+                            setQRPage(page);
+                            setQRMessage({ text: "", tone: "muted" });
+                          }}>
+                            <QrCode className="h-4 w-4" aria-hidden="true" />
+                            Ver QR
+                          </Button>
+                          <Button asChild variant="outline" size="sm">
+                            <a href={href} target="_blank" rel="noreferrer">
+                              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                              Abrir
+                            </a>
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => void copyPageLink(href)}>
+                            <Copy className="h-4 w-4" aria-hidden="true" />
+                            Copiar
+                          </Button>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <EmptyState
+                title="Todavia no creaste paginas."
+                description="Crea una pagina para empezar a agregar alias y compartir un QR estable."
+                action={<Link2 className="mx-auto h-5 w-5 text-primary" aria-hidden="true" />}
+              />
+            )}
+          </section>
+
+          <section aria-labelledby="receipts-title">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="receipts-title" className="font-display text-2xl font-semibold">Comprobantes</h2>
+                <p className="mt-1 text-sm text-muted-foreground">Links temporales recibidos por WhatsApp. Se eliminan a las 5 horas.</p>
+              </div>
+              <Badge variant="outline">{receipts.length} activos</Badge>
+            </div>
+            {receipts.length ? (
+              <div className="space-y-3">
+                {receipts.map((receipt) => (
+                  <article key={receipt.id} className="surface-panel p-5">
+                    <div className="flex flex-col gap-4 md:flex-row md:items-center">
+                      <img
+                        src={receipt.image_url}
+                        alt=""
+                        className="h-24 w-full rounded-md object-cover md:w-28"
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <h3 className="font-display text-lg font-semibold">{receipt.page_title}</h3>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {receipt.original_name} · {formatBytes(receipt.size_bytes)} · vence {formatDateTime(receipt.expires_at)}
                         </p>
-                        <p className="mt-3 break-all font-mono text-xs text-muted-foreground">{absoluteURL(href)}</p>
+                        <a className="mt-2 block break-all font-mono text-xs text-primary" href={receipt.public_url} target="_blank" rel="noreferrer">
+                          {absoluteURL(receipt.public_url)}
+                        </a>
                       </div>
                       <div className="flex flex-wrap gap-2">
-                        <Button variant="outline" size="sm" onClick={() => {
-                          setQRPage(page);
-                          setQRMessage({ text: "", tone: "muted" });
-                        }}>
-                          <QrCode className="h-4 w-4" aria-hidden="true" />
-                          Ver QR
-                        </Button>
                         <Button asChild variant="outline" size="sm">
-                          <a href={href} target="_blank" rel="noreferrer">
-                            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                            Abrir
+                          <a href={receipt.download_url}>
+                            <Download className="h-4 w-4" aria-hidden="true" />
+                            Descargar
                           </a>
                         </Button>
-                        <Button variant="ghost" size="sm" onClick={() => void copyPageLink(href)}>
+                        <Button variant="ghost" size="sm" onClick={() => void copyReceiptLink(receipt)}>
                           <Copy className="h-4 w-4" aria-hidden="true" />
                           Copiar
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          size="sm"
+                          disabled={busyAction === `delete-receipt-${receipt.id}`}
+                          onClick={() => void deleteReceipt(receipt.id)}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Eliminar
                         </Button>
                       </div>
                     </div>
                   </article>
-                );
-              })}
-            </div>
-          ) : (
-            <EmptyState
-              title="Todavia no creaste paginas."
-              description="Crea una pagina para empezar a agregar alias y compartir un QR estable."
-              action={<Link2 className="mx-auto h-5 w-5 text-primary" aria-hidden="true" />}
-            />
-          )}
-        </section>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="Todavia no hay comprobantes."
+                description="Cuando alguien suba uno desde una pagina publica va a aparecer aca."
+              />
+            )}
+            <FormMessage message={receiptMessage.text} tone={receiptMessage.tone} />
+          </section>
+        </div>
       </div>
       {qrPage ? (
         <QRCodeModal
@@ -547,4 +640,13 @@ function QRCodeModal({
       </section>
     </div>
   );
+}
+
+function formatDateTime(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "fecha invalida";
+  return new Intl.DateTimeFormat("es-AR", {
+    dateStyle: "short",
+    timeStyle: "short"
+  }).format(date);
 }

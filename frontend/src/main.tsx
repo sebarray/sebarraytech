@@ -2,9 +2,9 @@ import { createRoot } from "react-dom/client";
 import { AuthPage, EmployeeLoginPage } from "./pages/AuthPage";
 import { KurokawaLanding, PortfolioPage, ProductLanding, NotFoundPage } from "./pages/MarketingPages";
 import { MenuDashboard } from "./pages/MenuDashboard";
-import { MenuPublicPage, QRAliasPublicPage } from "./pages/PublicPages";
+import { MenuPublicPage, QRAliasPublicPage, QRAliasReceiptPage } from "./pages/PublicPages";
 import { QRAliasDashboard } from "./pages/QRAliasDashboard";
-import type { AppPayload, AuthProps, PublicMenu, PublicQRPage } from "./lib/types";
+import type { AppPayload, AuthProps, PublicMenu, PublicQRPage, Receipt } from "./lib/types";
 import "./styles.css";
 
 function readPayload(): AppPayload {
@@ -42,6 +42,8 @@ function App() {
       return <MenuDashboard />;
     case "qralias-public":
       return <QRAliasPublicPage page={payload.Props as PublicQRPage} />;
+    case "qralias-receipt":
+      return <QRAliasReceiptPage receipt={payload.Props as Receipt} />;
     case "menu-public":
       return <MenuPublicPage menu={payload.Props as PublicMenu} />;
     default:

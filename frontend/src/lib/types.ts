@@ -50,6 +50,36 @@ export type PublicQRPage = {
   aliases: Alias[];
 };
 
+export type Receipt = {
+  id: string;
+  page_id: string;
+  page_public_id: string;
+  page_title: string;
+  user_id: string;
+  upload_id: string;
+  bucket: string;
+  object_key: string;
+  content_type: string;
+  size_bytes: number;
+  width: number;
+  height: number;
+  original_name: string;
+  public_url: string;
+  image_url: string;
+  download_url: string;
+  created_at: string;
+  expires_at: string;
+  deleted_at?: string;
+};
+
+export type PresignedUpload = {
+  upload: {
+    id: string;
+  };
+  upload_url: string;
+  expires_at: string;
+};
+
 export type Store = {
   id: string;
   public_id: string;
@@ -118,14 +148,14 @@ declare global {
     ImageUploadPipeline?: {
       formatBytes(bytes: number): string;
       processImageFile(file: File): Promise<ProcessedImage>;
-      uploadProcessedImage(
+      uploadProcessedImage<T = { id: string }>(
         processed: ProcessedImage,
         options: {
-          authHeaders: Record<string, string>;
+          authHeaders?: Record<string, string>;
           presignEndpoint: string;
           completeEndpoint: (uploadID: string) => string;
         }
-      ): Promise<{ id: string }>;
+      ): Promise<T>;
     };
   }
 }

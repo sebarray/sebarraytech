@@ -19,8 +19,9 @@ import (
 const defaultPresignTTL = 5 * time.Minute
 
 const (
-	ObjectPrefixMenuImages   = "menu-images"
-	ObjectPrefixQRaliasLogos = "qralias-logos"
+	ObjectPrefixMenuImages      = "menu-images"
+	ObjectPrefixQRaliasLogos    = "qralias-logos"
+	ObjectPrefixQRaliasReceipts = "qralias-receipts"
 )
 
 type ObjectStore interface {
@@ -182,6 +183,15 @@ func (s *MediaService) OpenCompletedImage(ctx context.Context, uploadID string) 
 	return upload, reader, nil
 }
 
+func (s *MediaService) DeleteObject(ctx context.Context, bucket string, objectKey string) error {
+	bucket = strings.TrimSpace(bucket)
+	objectKey = strings.TrimSpace(objectKey)
+	if bucket == "" || objectKey == "" || bucket != s.cfg.MediaBucket {
+		return mediaentity.ErrInvalidInput
+	}
+	return s.store.DeleteObject(ctx, bucket, objectKey)
+}
+
 func (s *MediaService) inspectObject(ctx context.Context, bucket string, objectKey string, maxBytes int64) (*imageproc.ImageInfo, error) {
 	stat, err := s.store.StatObject(ctx, bucket, objectKey)
 	if err != nil {
@@ -225,6 +235,8 @@ func normalizedObjectPrefix(prefix string) (string, error) {
 		return ObjectPrefixMenuImages, nil
 	case ObjectPrefixQRaliasLogos:
 		return ObjectPrefixQRaliasLogos, nil
+	case ObjectPrefixQRaliasReceipts:
+		return ObjectPrefixQRaliasReceipts, nil
 	default:
 		return "", mediaentity.ErrInvalidInput
 	}

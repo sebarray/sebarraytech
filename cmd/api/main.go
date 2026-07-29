@@ -69,6 +69,7 @@ func main() {
 	portfolioModule := portfolio.NewModule(renderer)
 	qraliasModule := qralias.NewModule(pool, mediaModule.Service, iamModule.Service, renderer, logger)
 	menuModule := menu.NewModule(pool, mediaModule.Service, iamModule.Service, renderer, logger)
+	go receiptCleanupWorker(rootCtx, logger, qraliasModule.Service)
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/", http.StripPrefix("/static/", renderer.StaticHandler()))
@@ -136,4 +137,29 @@ type statusRecorder struct {
 func (r *statusRecorder) WriteHeader(statusCode int) {
 	r.statusCode = statusCode
 	r.ResponseWriter.WriteHeader(statusCode)
+}
+
+type receiptCleaner interface {
+	CleanupExpiredReceipts(ctx context.Context, limit int) (int, error)
+}
+
+func receiptCleanupWorker(ctx context.Context, logger *slog.Logger, cleaner receiptCleaner) {
+	ticker := time.NewTicker(5 * time.Minute)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			deleted, err := cleaner.CleanupExpiredReceipts(ctx, 200)
+			if err != nil {
+				logger.Error("qralias receipt cleanup failed", "error", err, "deleted", deleted)
+				continue
+			}
+			if deleted > 0 {
+				logger.Info("qralias expired receipts cleaned", "deleted", deleted)
+			}
+		}
+	}
 }

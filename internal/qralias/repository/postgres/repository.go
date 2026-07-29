@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -62,6 +64,22 @@ func (r *Repository) GetPageByIDForUser(ctx context.Context, pageID string, user
 		FROM qralias_pages
 		WHERE id = $1 AND user_id = $2
 	`, pageID, userID).Scan(&page.ID, &page.UserID, &page.PublicID, &page.Title, &page.Description, &page.WhatsappPhone, &page.LogoUploadID, &page.Active, &page.CreatedAt, &page.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, entity.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &page, nil
+}
+
+func (r *Repository) GetPageByPublicID(ctx context.Context, publicID string) (*entity.Page, error) {
+	var page entity.Page
+	err := r.pool.QueryRow(ctx, `
+		SELECT id, user_id, public_id, title, description, whatsapp_phone, COALESCE(logo_upload_id::text, ''), active, created_at, updated_at
+		FROM qralias_pages
+		WHERE public_id = $1 AND active = true
+	`, publicID).Scan(&page.ID, &page.UserID, &page.PublicID, &page.Title, &page.Description, &page.WhatsappPhone, &page.LogoUploadID, &page.Active, &page.CreatedAt, &page.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, entity.ErrNotFound
 	}
@@ -157,6 +175,81 @@ func (r *Repository) GetPublicPage(ctx context.Context, publicID string) (*entit
 	return &entity.PublicPage{Page: page, Aliases: aliases}, nil
 }
 
+func (r *Repository) CreateReceipt(ctx context.Context, receipt *entity.Receipt) error {
+	_, err := r.pool.Exec(ctx, `
+		INSERT INTO qralias_receipts (id, page_id, user_id, upload_id, created_at, expires_at)
+		VALUES ($1, $2, $3, $4, $5, $6)
+	`, receipt.ID, receipt.PageID, receipt.UserID, receipt.UploadID, receipt.CreatedAt, receipt.ExpiresAt)
+	return err
+}
+
+func (r *Repository) GetReceipt(ctx context.Context, receiptID string) (*entity.Receipt, error) {
+	row := r.pool.QueryRow(ctx, receiptSelectSQL+`
+		WHERE r.id = $1
+	`, receiptID)
+	return scanReceiptRow(row)
+}
+
+func (r *Repository) GetReceiptByUploadID(ctx context.Context, uploadID string) (*entity.Receipt, error) {
+	row := r.pool.QueryRow(ctx, receiptSelectSQL+`
+		WHERE r.upload_id = $1
+	`, uploadID)
+	return scanReceiptRow(row)
+}
+
+func (r *Repository) GetReceiptForUser(ctx context.Context, receiptID string, userID string) (*entity.Receipt, error) {
+	row := r.pool.QueryRow(ctx, receiptSelectSQL+`
+		WHERE r.id = $1 AND r.user_id = $2
+	`, receiptID, userID)
+	return scanReceiptRow(row)
+}
+
+func (r *Repository) ListReceiptsByUser(ctx context.Context, userID string, now time.Time) ([]entity.Receipt, error) {
+	rows, err := r.pool.Query(ctx, receiptSelectSQL+`
+		WHERE r.user_id = $1
+		  AND r.deleted_at IS NULL
+		  AND r.expires_at > $2
+		ORDER BY r.created_at DESC
+		LIMIT 200
+	`, userID, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanReceiptRows(rows)
+}
+
+func (r *Repository) ListExpiredReceipts(ctx context.Context, now time.Time, limit int) ([]entity.Receipt, error) {
+	rows, err := r.pool.Query(ctx, receiptSelectSQL+`
+		WHERE r.deleted_at IS NULL
+		  AND r.expires_at <= $1
+		ORDER BY r.expires_at ASC
+		LIMIT $2
+	`, now, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanReceiptRows(rows)
+}
+
+func (r *Repository) MarkReceiptDeleted(ctx context.Context, receiptID string, userID string, deletedAt time.Time) (*entity.Receipt, error) {
+	tag, err := r.pool.Exec(ctx, `
+		UPDATE qralias_receipts
+		SET deleted_at = COALESCE(deleted_at, $3)
+		WHERE id = $1 AND user_id = $2
+	`, receiptID, userID, deletedAt)
+	if err != nil {
+		return nil, err
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, entity.ErrNotFound
+	}
+	return r.GetReceiptForUser(ctx, receiptID, userID)
+}
+
 func scanPages(rows pgx.Rows) ([]entity.Page, error) {
 	pages := []entity.Page{}
 	for rows.Next() {
@@ -167,6 +260,77 @@ func scanPages(rows pgx.Rows) ([]entity.Page, error) {
 		pages = append(pages, page)
 	}
 	return pages, rows.Err()
+}
+
+const receiptSelectSQL = `
+	SELECT
+		r.id,
+		r.page_id,
+		p.public_id,
+		p.title,
+		r.user_id,
+		r.upload_id,
+		u.bucket,
+		u.object_key,
+		u.content_type,
+		u.size_bytes,
+		u.width,
+		u.height,
+		u.original_name,
+		r.created_at,
+		r.expires_at,
+		r.deleted_at
+	FROM qralias_receipts r
+	JOIN qralias_pages p ON p.id = r.page_id
+	JOIN media_uploads u ON u.id = r.upload_id
+`
+
+type receiptScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanReceiptRow(scanner receiptScanner) (*entity.Receipt, error) {
+	var receipt entity.Receipt
+	var deletedAt sql.NullTime
+	if err := scanner.Scan(
+		&receipt.ID,
+		&receipt.PageID,
+		&receipt.PagePublicID,
+		&receipt.PageTitle,
+		&receipt.UserID,
+		&receipt.UploadID,
+		&receipt.Bucket,
+		&receipt.ObjectKey,
+		&receipt.ContentType,
+		&receipt.SizeBytes,
+		&receipt.Width,
+		&receipt.Height,
+		&receipt.OriginalName,
+		&receipt.CreatedAt,
+		&receipt.ExpiresAt,
+		&deletedAt,
+	); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, entity.ErrNotFound
+		}
+		return nil, err
+	}
+	if deletedAt.Valid {
+		receipt.DeletedAt = &deletedAt.Time
+	}
+	return &receipt, nil
+}
+
+func scanReceiptRows(rows pgx.Rows) ([]entity.Receipt, error) {
+	receipts := []entity.Receipt{}
+	for rows.Next() {
+		receipt, err := scanReceiptRow(rows)
+		if err != nil {
+			return nil, err
+		}
+		receipts = append(receipts, *receipt)
+	}
+	return receipts, rows.Err()
 }
 
 func nullableString(value string) any {

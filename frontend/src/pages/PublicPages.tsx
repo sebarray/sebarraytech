@@ -124,6 +124,7 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
     try {
       const receipt = await window.ImageUploadPipeline.uploadProcessedImage<Receipt>(receiptProcessed, {
         presignEndpoint: `/qralias/api/public/pages/${page.page.public_id}/receipts/uploads`,
+        uploadEndpoint: (uploadID) => `/qralias/api/public/pages/${page.page.public_id}/receipts/uploads/${uploadID}/object`,
         completeEndpoint: (uploadID) => `/qralias/api/public/pages/${page.page.public_id}/receipts/uploads/${uploadID}/complete`
       });
       const receiptURL = absoluteURL(receipt.public_url);
@@ -132,8 +133,8 @@ export function QRAliasPublicPage({ page }: { page: PublicQRPage }) {
       setReceiptLink(receiptURL);
       setReceiptMessage("Comprobante cargado. El mensaje quedo copiado y se abre WhatsApp con el link temporal.");
       window.location.href = buildWhatsAppReceiptURL(receiptWhatsappPhone, message) || whatsappURL;
-    } catch {
-      setReceiptError("No pudimos subir el comprobante. Revisa la imagen o intenta nuevamente.");
+    } catch (error) {
+      setReceiptError(receiptUploadErrorMessage(error));
     } finally {
       setReceiptBusy(false);
     }
@@ -529,6 +530,25 @@ function buildWhatsAppReceiptURL(phone: string, message: string) {
   if (digits.length < 6) return "";
   const text = message ? `?text=${encodeURIComponent(message)}` : "";
   return `https://wa.me/${digits}${text}`;
+}
+
+function receiptUploadErrorMessage(error: unknown) {
+  const code = error instanceof Error ? error.message : "";
+  switch (code) {
+    case "invalid_upload":
+      return "La imagen no paso la validacion del servidor. Proba con JPG, PNG o WebP menor a 10 MB.";
+    case "object_store_unavailable":
+      return "El almacenamiento de comprobantes no esta disponible. Intenta nuevamente en unos minutos.";
+    case "presign_failed":
+      return "No pudimos preparar la carga del comprobante. Intenta nuevamente.";
+    case "upload_failed":
+      return "No pudimos conectar con el almacenamiento de imagenes. Revisa la conexion o intenta nuevamente.";
+    case "upload_not_found":
+    case "complete_failed":
+      return "No pudimos confirmar la carga del comprobante. Intenta nuevamente.";
+    default:
+      return "No pudimos subir el comprobante. Revisa la imagen o intenta nuevamente.";
+  }
 }
 
 function formatDateTime(value: string) {

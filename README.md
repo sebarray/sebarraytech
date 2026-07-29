@@ -178,7 +178,7 @@ El panel de `/menu/user` procesa imagenes en el navegador antes de subir:
 
 El backend no confia en el `Content-Type` del frontend: al confirmar la subida lee el objeto desde MinIO, valida firma real, dimensiones y tamano, y solo entonces marca el upload como `completed`. Si la validacion falla, intenta borrar el objeto.
 
-Si el API corre dentro de Docker, `MINIO_ENDPOINT` debe apuntar al host interno de MinIO (`minio:9000`) y `MINIO_PUBLIC_ENDPOINT` al host que usa el navegador (`localhost:9000`). La URL prefirmada se firma con el endpoint publico. `MINIO_REGION` debe estar definida, por ejemplo `us-east-1`, para que el firmado no intente consultar la ubicacion del bucket contra el endpoint publico desde dentro del contenedor.
+Si el API corre dentro de Docker, `MINIO_ENDPOINT` debe apuntar al host interno de MinIO (`minio:9000`) y `MINIO_PUBLIC_ENDPOINT` al host que usa el navegador (`localhost:9000`). La URL prefirmada se firma con el endpoint publico. El frontend React sube las imagenes por el backend cuando existe un endpoint `/object`, asi que produccion no necesita exponer MinIO para estos flujos. Si se usa la URL prefirmada directa, `MINIO_PUBLIC_ENDPOINT` tiene que ser un host alcanzable desde ese navegador y MinIO debe permitir ese origen por CORS. `MINIO_REGION` debe estar definida, por ejemplo `us-east-1`, para que el firmado no intente consultar la ubicacion del bucket contra el endpoint publico desde dentro del contenedor.
 
 
 ## Tests

@@ -39,6 +39,7 @@ type MenuService interface {
 
 type MediaService interface {
 	CreateImageUpload(ctx context.Context, userID string, req mediaservice.ImageUploadRequest) (*mediaentity.PresignedUpload, error)
+	UploadImageObject(ctx context.Context, userID string, uploadID string, reader io.Reader, sizeBytes int64) (*mediaentity.Upload, error)
 	CompleteImageUpload(ctx context.Context, userID string, uploadID string) (*mediaentity.Upload, error)
 	VerifyCompletedUpload(ctx context.Context, userID string, uploadID string) error
 	OpenCompletedImage(ctx context.Context, uploadID string) (*mediaentity.Upload, io.ReadCloser, error)
@@ -86,6 +87,7 @@ func (h *Handler) RegisterRoutes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("PUT /menu/api/user/items/{itemID}", h.updateItem)
 	mux.HandleFunc("DELETE /menu/api/user/items/{itemID}", h.deleteItem)
 	mux.HandleFunc("POST /menu/api/user/uploads/images", h.createImageUpload)
+	mux.HandleFunc("PUT /menu/api/user/uploads/images/{uploadID}/object", h.uploadImageObject)
 	mux.HandleFunc("POST /menu/api/user/uploads/images/{uploadID}/complete", h.completeImageUpload)
 	mux.HandleFunc("POST /menu/api/user/employees", h.createEmployee)
 	mux.HandleFunc("GET /menu/api/user/employees", h.listEmployees)
@@ -433,6 +435,7 @@ func (h *Handler) createImageUpload(w nethttp.ResponseWriter, r *nethttp.Request
 		h.writeMediaError(w, err)
 		return
 	}
+	upload.UploadURL = menuUploadObjectURL(upload.Upload.ID)
 
 	httpx.WriteJSON(w, nethttp.StatusCreated, upload)
 }
@@ -444,6 +447,21 @@ func (h *Handler) completeImageUpload(w nethttp.ResponseWriter, r *nethttp.Reque
 	}
 
 	upload, err := h.media.CompleteImageUpload(r.Context(), actor.OwnerUserID, r.PathValue("uploadID"))
+	if err != nil {
+		h.writeMediaError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusOK, upload)
+}
+
+func (h *Handler) uploadImageObject(w nethttp.ResponseWriter, r *nethttp.Request) {
+	actor, ok := h.actorFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	upload, err := h.media.UploadImageObject(r.Context(), actor.OwnerUserID, r.PathValue("uploadID"), r.Body, r.ContentLength)
 	if err != nil {
 		h.writeMediaError(w, err)
 		return
@@ -685,6 +703,10 @@ func menuImageURL(uploadID string) string {
 		return ""
 	}
 	return "/menu/media/images/" + url.PathEscape(uploadID)
+}
+
+func menuUploadObjectURL(uploadID string) string {
+	return "/menu/api/user/uploads/images/" + url.PathEscape(strings.TrimSpace(uploadID)) + "/object"
 }
 
 type authLoginPage struct {

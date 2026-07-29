@@ -986,6 +986,7 @@
             const completedUpload = await ImageUploadPipeline.uploadProcessedImage(pendingCoverImage, {
               authHeaders: headers(),
               presignEndpoint: "/menu/api/user/uploads/images",
+              uploadEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/object`,
               completeEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/complete`
             });
             coverImageUploadID = completedUpload.id;
@@ -1062,6 +1063,7 @@
             const completedUpload = await ImageUploadPipeline.uploadProcessedImage(pendingImage, {
               authHeaders: headers(),
               presignEndpoint: "/menu/api/user/uploads/images",
+              uploadEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/object`,
               completeEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/complete`
             });
             imageUploadID = completedUpload.id;

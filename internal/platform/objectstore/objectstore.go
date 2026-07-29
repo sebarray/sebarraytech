@@ -96,6 +96,11 @@ func (s *Store) PresignedPutURL(ctx context.Context, bucket string, objectKey st
 	return uploadURL.String(), nil
 }
 
+func (s *Store) WriteObject(ctx context.Context, bucket string, objectKey string, reader io.Reader, sizeBytes int64, contentType string) error {
+	_, err := s.client.PutObject(ctx, bucket, objectKey, reader, sizeBytes, minio.PutObjectOptions{ContentType: contentType})
+	return wrapAvailability(err)
+}
+
 func (s *Store) StatObject(ctx context.Context, bucket string, objectKey string) (*ObjectInfo, error) {
 	info, err := s.client.StatObject(ctx, bucket, objectKey, minio.StatObjectOptions{})
 	if err != nil {

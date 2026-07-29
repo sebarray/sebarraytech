@@ -1,6 +1,7 @@
 package service
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -26,6 +27,7 @@ const (
 
 type ObjectStore interface {
 	PresignedPutURL(ctx context.Context, bucket string, objectKey string, expires time.Duration) (string, error)
+	WriteObject(ctx context.Context, bucket string, objectKey string, reader io.Reader, sizeBytes int64, contentType string) error
 	StatObject(ctx context.Context, bucket string, objectKey string) (*objectstore.ObjectInfo, error)
 	ReadObject(ctx context.Context, bucket string, objectKey string) (io.ReadCloser, error)
 	DeleteObject(ctx context.Context, bucket string, objectKey string) error
@@ -146,6 +148,36 @@ func (s *MediaService) CompleteImageUpload(ctx context.Context, userID string, u
 	return upload, nil
 }
 
+func (s *MediaService) UploadImageObject(ctx context.Context, userID string, uploadID string, reader io.Reader, sizeBytes int64) (*mediaentity.Upload, error) {
+	upload, err := s.repo.GetUploadForUser(ctx, strings.TrimSpace(uploadID), strings.TrimSpace(userID))
+	if err != nil {
+		return nil, err
+	}
+	if upload.Status == mediaentity.UploadStatusCompleted {
+		return upload, nil
+	}
+	if upload.Bucket != s.cfg.MediaBucket {
+		return nil, mediaentity.ErrInvalidUpload
+	}
+
+	data, err := readUploadObject(reader, sizeBytes)
+	if err != nil {
+		return nil, err
+	}
+	info, err := imageproc.Inspect(bytes.NewReader(data), imageproc.MaxOriginalBytes)
+	if err != nil {
+		return nil, err
+	}
+	if err := validateCompletedPreview(info); err != nil {
+		return nil, err
+	}
+
+	if err := s.store.WriteObject(ctx, upload.Bucket, upload.ObjectKey, bytes.NewReader(data), int64(len(data)), imageproc.ContentTypeWebP); err != nil {
+		return nil, err
+	}
+	return s.CompleteImageUpload(ctx, upload.UserID, upload.ID)
+}
+
 func (s *MediaService) VerifyCompletedUpload(ctx context.Context, userID string, uploadID string) error {
 	uploadID = strings.TrimSpace(uploadID)
 	if uploadID == "" {
@@ -219,6 +251,27 @@ func validateCompletedPreview(info *imageproc.ImageInfo) error {
 		return err
 	}
 	return nil
+}
+
+func readUploadObject(reader io.Reader, declaredSize int64) ([]byte, error) {
+	if reader == nil {
+		return nil, mediaentity.ErrInvalidInput
+	}
+	if declaredSize > imageproc.MaxOriginalBytes {
+		return nil, imageproc.ErrInvalidSize
+	}
+
+	data, err := io.ReadAll(io.LimitReader(reader, imageproc.MaxOriginalBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(data) == 0 || int64(len(data)) > imageproc.MaxOriginalBytes {
+		return nil, imageproc.ErrInvalidSize
+	}
+	if declaredSize > 0 && declaredSize != int64(len(data)) {
+		return nil, imageproc.ErrInvalidSize
+	}
+	return data, nil
 }
 
 func safeOriginalName(name string) string {

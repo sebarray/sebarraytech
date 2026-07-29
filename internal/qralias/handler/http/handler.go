@@ -34,6 +34,7 @@ type QRaliasService interface {
 
 type MediaService interface {
 	CreateImageUpload(ctx context.Context, userID string, req mediaservice.ImageUploadRequest) (*mediaentity.PresignedUpload, error)
+	UploadImageObject(ctx context.Context, userID string, uploadID string, reader io.Reader, sizeBytes int64) (*mediaentity.Upload, error)
 	CompleteImageUpload(ctx context.Context, userID string, uploadID string) (*mediaentity.Upload, error)
 	VerifyCompletedUpload(ctx context.Context, userID string, uploadID string) error
 	OpenCompletedImage(ctx context.Context, uploadID string) (*mediaentity.Upload, io.ReadCloser, error)
@@ -74,8 +75,10 @@ func (h *Handler) RegisterRoutes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("PUT /qralias/api/user/pages/{pageID}/logo", h.updatePageLogo)
 	mux.HandleFunc("POST /qralias/api/user/pages/{pageID}/aliases", h.addAlias)
 	mux.HandleFunc("POST /qralias/api/user/uploads/images", h.createImageUpload)
+	mux.HandleFunc("PUT /qralias/api/user/uploads/images/{uploadID}/object", h.uploadImageObject)
 	mux.HandleFunc("POST /qralias/api/user/uploads/images/{uploadID}/complete", h.completeImageUpload)
 	mux.HandleFunc("POST /qralias/api/public/pages/{publicID}/receipts/uploads", h.createReceiptUpload)
+	mux.HandleFunc("PUT /qralias/api/public/pages/{publicID}/receipts/uploads/{uploadID}/object", h.uploadReceiptObject)
 	mux.HandleFunc("POST /qralias/api/public/pages/{publicID}/receipts/uploads/{uploadID}/complete", h.completeReceiptUpload)
 	mux.HandleFunc("GET /qralias/api/user/receipts", h.listReceipts)
 	mux.HandleFunc("DELETE /qralias/api/user/receipts/{receiptID}", h.deleteReceipt)
@@ -264,6 +267,7 @@ func (h *Handler) createImageUpload(w nethttp.ResponseWriter, r *nethttp.Request
 		h.writeMediaError(w, err)
 		return
 	}
+	upload.UploadURL = qraliasUserUploadObjectURL(upload.Upload.ID)
 
 	httpx.WriteJSON(w, nethttp.StatusCreated, upload)
 }
@@ -275,6 +279,21 @@ func (h *Handler) completeImageUpload(w nethttp.ResponseWriter, r *nethttp.Reque
 	}
 
 	upload, err := h.media.CompleteImageUpload(r.Context(), user.ID, r.PathValue("uploadID"))
+	if err != nil {
+		h.writeMediaError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusOK, upload)
+}
+
+func (h *Handler) uploadImageObject(w nethttp.ResponseWriter, r *nethttp.Request) {
+	user, ok := h.userFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	upload, err := h.media.UploadImageObject(r.Context(), user.ID, r.PathValue("uploadID"), r.Body, r.ContentLength)
 	if err != nil {
 		h.writeMediaError(w, err)
 		return
@@ -315,6 +334,7 @@ func (h *Handler) createReceiptUpload(w nethttp.ResponseWriter, r *nethttp.Reque
 		h.writeMediaError(w, err)
 		return
 	}
+	upload.UploadURL = qraliasPublicReceiptUploadObjectURL(page.PublicID, upload.Upload.ID)
 
 	httpx.WriteJSON(w, nethttp.StatusCreated, upload)
 }
@@ -339,6 +359,22 @@ func (h *Handler) completeReceiptUpload(w nethttp.ResponseWriter, r *nethttp.Req
 	}
 
 	httpx.WriteJSON(w, nethttp.StatusCreated, withReceiptURL(receipt))
+}
+
+func (h *Handler) uploadReceiptObject(w nethttp.ResponseWriter, r *nethttp.Request) {
+	page, err := h.service.GetPageByPublicID(r.Context(), r.PathValue("publicID"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	upload, err := h.media.UploadImageObject(r.Context(), page.UserID, r.PathValue("uploadID"), r.Body, r.ContentLength)
+	if err != nil {
+		h.writeMediaError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusOK, upload)
 }
 
 func (h *Handler) receiptPage(w nethttp.ResponseWriter, r *nethttp.Request) {
@@ -514,6 +550,14 @@ func qraliasImageURL(uploadID string) string {
 		return ""
 	}
 	return "/qralias/media/images/" + url.PathEscape(uploadID)
+}
+
+func qraliasUserUploadObjectURL(uploadID string) string {
+	return "/qralias/api/user/uploads/images/" + url.PathEscape(strings.TrimSpace(uploadID)) + "/object"
+}
+
+func qraliasPublicReceiptUploadObjectURL(publicID string, uploadID string) string {
+	return "/qralias/api/public/pages/" + url.PathEscape(strings.TrimSpace(publicID)) + "/receipts/uploads/" + url.PathEscape(strings.TrimSpace(uploadID)) + "/object"
 }
 
 func withReceiptURLs(receipts []entity.Receipt) []entity.Receipt {

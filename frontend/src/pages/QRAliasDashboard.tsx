@@ -158,6 +158,7 @@ export function QRAliasDashboard() {
     return window.ImageUploadPipeline.uploadProcessedImage(processed, {
       authHeaders: authHeaders(token),
       presignEndpoint: "/qralias/api/user/uploads/images",
+      uploadEndpoint: (uploadID) => `/qralias/api/user/uploads/images/${uploadID}/object`,
       completeEndpoint: (uploadID) => `/qralias/api/user/uploads/images/${uploadID}/complete`
     });
   }

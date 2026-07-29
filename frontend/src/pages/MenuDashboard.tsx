@@ -162,6 +162,7 @@ export function MenuDashboard() {
     return window.ImageUploadPipeline.uploadProcessedImage(processed, {
       authHeaders: authHeaders(token),
       presignEndpoint: "/menu/api/user/uploads/images",
+      uploadEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/object`,
       completeEndpoint: (uploadID) => `/menu/api/user/uploads/images/${uploadID}/complete`
     });
   }

@@ -269,10 +269,15 @@
         width: processed.width,
         height: processed.height
       })
+    }).catch(() => {
+      throw new Error("presign_failed");
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
       throw new Error(data.error || "presign_failed");
+    }
+    if (!data.upload_url || !data.upload || !data.upload.id) {
+      throw new Error("presign_failed");
     }
     return data;
   }
@@ -280,18 +285,38 @@
   async function putBlob(uploadUrl, blob) {
     const response = await fetch(uploadUrl, {
       method: "PUT",
+      mode: "cors",
       headers: { "Content-Type": "image/webp" },
       body: blob
+    }).catch(() => {
+      throw new Error("upload_failed");
     });
     if (!response.ok) {
       throw new Error("upload_failed");
     }
   }
 
+  async function putBlobThroughAPI(uploadID, uploadEndpoint, blob, authHeaders) {
+    const response = await fetch(uploadEndpoint(uploadID), {
+      method: "PUT",
+      headers: { ...(authHeaders || {}), "Content-Type": "image/webp" },
+      body: blob
+    }).catch(() => {
+      throw new Error("upload_failed");
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data.error || "upload_failed");
+    }
+    return data;
+  }
+
   async function completeImageUpload(uploadID, completeEndpoint, authHeaders) {
     const response = await fetch(completeEndpoint(uploadID), {
       method: "POST",
       headers: { "Content-Type": "application/json", ...(authHeaders || {}) }
+    }).catch(() => {
+      throw new Error("complete_failed");
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -303,7 +328,11 @@
   async function uploadProcessedImage(processed, options) {
     const withAuth = { ...processed, authHeaders: options.authHeaders || {} };
     const presigned = await requestImageUpload(withAuth, options.presignEndpoint);
-    await putBlob(presigned.upload_url, processed.blob);
+    if (options.uploadEndpoint) {
+      await putBlobThroughAPI(presigned.upload.id, options.uploadEndpoint, processed.blob, options.authHeaders);
+    } else {
+      await putBlob(presigned.upload_url, processed.blob);
+    }
     return completeImageUpload(presigned.upload.id, options.completeEndpoint, options.authHeaders);
   }
 

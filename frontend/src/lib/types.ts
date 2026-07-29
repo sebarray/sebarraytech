@@ -153,6 +153,7 @@ declare global {
         options: {
           authHeaders?: Record<string, string>;
           presignEndpoint: string;
+          uploadEndpoint?: (uploadID: string) => string;
           completeEndpoint: (uploadID: string) => string;
         }
       ): Promise<T>;

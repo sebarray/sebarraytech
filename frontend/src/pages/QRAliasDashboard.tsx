@@ -274,7 +274,7 @@ export function QRAliasDashboard() {
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="whatsapp_phone">WhatsApp comprobantes</Label>
-                  <Input id="whatsapp_phone" name="whatsapp_phone" inputMode="tel" placeholder="+5491132120111" />
+                  <Input id="whatsapp_phone" name="whatsapp_phone" inputMode="tel" placeholder="+5491100000000" />
                 </div>
                 <Button className="w-full" disabled={busyAction === "create-page"} aria-busy={busyAction === "create-page"}>
                   <Plus className="h-4 w-4" aria-hidden="true" />
@@ -322,7 +322,7 @@ export function QRAliasDashboard() {
                       name="whatsapp_phone"
                       inputMode="tel"
                       defaultValue={selectedPage.whatsapp_phone || ""}
-                      placeholder="+5491132120111"
+                      placeholder="+5491100000000"
                     />
                   </div>
                   <Button className="w-full" disabled={busyAction === "update-page"} aria-busy={busyAction === "update-page"}>

@@ -444,7 +444,7 @@ export function MenuDashboard() {
                     <CardContent>
                       <form className="space-y-4" onSubmit={createStore}>
                         <Field name="name" label="Nombre" placeholder="Cafe Norte" required />
-                        <Field name="whatsapp_phone" label="WhatsApp" placeholder="+5491132120111" required />
+                        <Field name="whatsapp_phone" label="WhatsApp" placeholder="+5491100000000" required />
                         <Field name="payment_alias" label="Alias transferencia" placeholder="cafe.norte.mp" />
                         <Button className="w-full" disabled={busyAction === "create-store"} aria-busy={busyAction === "create-store"}>
                           <Plus className="h-4 w-4" aria-hidden="true" />

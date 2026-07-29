@@ -16,12 +16,12 @@ func TestCreatePage(t *testing.T) {
 	svc.newID = func() string { return "page-1" }
 	svc.newPublicID = func() (string, error) { return "public-1", nil }
 
-	page, err := svc.CreatePage(context.Background(), "user-1", "  Mi Alias  ", " Cobros ", " +5491132120111 ")
+	page, err := svc.CreatePage(context.Background(), "user-1", "  Mi Alias  ", " Cobros ", " +5491100000000 ")
 	if err != nil {
 		t.Fatalf("CreatePage() error = %v", err)
 	}
 
-	if page.Title != "Mi Alias" || page.Description != "Cobros" || page.WhatsappPhone != "+5491132120111" || page.PublicID != "public-1" || !page.Active {
+	if page.Title != "Mi Alias" || page.Description != "Cobros" || page.WhatsappPhone != "+5491100000000" || page.PublicID != "public-1" || !page.Active {
 		t.Fatalf("page = %+v", page)
 	}
 }
@@ -32,15 +32,15 @@ func TestUpdatePage(t *testing.T) {
 
 	repo.pages["page-1"] = entity.Page{ID: "page-1", UserID: "user-1", PublicID: "public-1", Title: "Alias", Active: true}
 
-	page, err := svc.UpdatePage(context.Background(), "user-1", "page-1", "  Alias nuevo ", " Datos ", "+5491132120111")
+	page, err := svc.UpdatePage(context.Background(), "user-1", "page-1", "  Alias nuevo ", " Datos ", "+5491100000000")
 	if err != nil {
 		t.Fatalf("UpdatePage() error = %v", err)
 	}
-	if page.Title != "Alias nuevo" || page.Description != "Datos" || page.WhatsappPhone != "+5491132120111" {
+	if page.Title != "Alias nuevo" || page.Description != "Datos" || page.WhatsappPhone != "+5491100000000" {
 		t.Fatalf("page = %+v", page)
 	}
 
-	_, err = svc.UpdatePage(context.Background(), "user-1", "page-1", "", "Datos", "+5491132120111")
+	_, err = svc.UpdatePage(context.Background(), "user-1", "page-1", "", "Datos", "+5491100000000")
 	if !errors.Is(err, entity.ErrInvalidInput) {
 		t.Fatalf("UpdatePage() error = %v, want ErrInvalidInput", err)
 	}

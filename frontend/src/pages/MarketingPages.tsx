@@ -282,7 +282,7 @@ export function KurokawaLanding() {
             </p>
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Button asChild size="lg">
-                <a href="mailto:sebarray98@gmail.com?subject=Kurokawa%20Software%20Factory">
+                <a href="mailto:yo@sebarray.tech?subject=Kurokawa%20Software%20Factory">
                   Hablar de un proyecto
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </a>
@@ -395,9 +395,17 @@ export function PortfolioPage() {
           title="Sebastian de Mello, software engineer para sistemas transaccionales."
           description="Construyo servicios en Go, APIs bancarias, integraciones de pago e infraestructura productiva para equipos que necesitan operar con claridad."
           action={
-            <Button asChild>
-              <a href="mailto:sebarray98@gmail.com">Contactar</a>
-            </Button>
+            <>
+              <Button asChild>
+                <a href="mailto:yo@sebarray.tech">Contactar</a>
+              </Button>
+              <Button asChild variant="outline">
+                <a href="tel:+541132120111">
+                  <Smartphone className="mr-2 h-4 w-4" aria-hidden="true" />
+                  +54 11 3212-0111
+                </a>
+              </Button>
+            </>
           }
         />
         <section className="mt-10 grid gap-5 lg:grid-cols-[0.9fr_1.1fr]">

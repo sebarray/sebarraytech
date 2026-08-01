@@ -182,9 +182,9 @@ export function DashboardShell({
     <div className={cn("min-h-dvh bg-background text-foreground", shellThemeClass(theme, mode))}>
       <TopNav onLogout={onLogout} compact mode={theme ? mode : undefined} onToggleMode={theme ? toggleMode : undefined} />
       <main id="main-content" tabIndex={-1} className="container py-8 focus:outline-none">
-        <div className="mb-6 flex items-center justify-between gap-3">
-          <Badge variant="outline">{theme === "menu" ? "Mostrador digital" : theme === "kurokawa" ? "Software factory" : "Fintech console"}</Badge>
-          {user ? <span className="text-sm text-muted-foreground">{user}</span> : null}
+        <div className="mb-6 flex min-w-0 items-center justify-between gap-3">
+          <Badge variant="outline" className="shrink-0">{theme === "menu" ? "Mostrador digital" : theme === "kurokawa" ? "Software factory" : "Fintech console"}</Badge>
+          {user ? <span className="min-w-0 truncate text-right text-sm text-muted-foreground">{user}</span> : null}
         </div>
         {children}
       </main>

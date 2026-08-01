@@ -127,12 +127,84 @@ func (r *Repository) UpdatePageLogo(ctx context.Context, pageID string, userID s
 	return &page, nil
 }
 
+func (r *Repository) DeletePage(ctx context.Context, pageID string, userID string) error {
+	tag, err := r.pool.Exec(ctx, `
+		DELETE FROM qralias_pages
+		WHERE id = $1 AND user_id = $2
+	`, pageID, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return entity.ErrNotFound
+	}
+	return nil
+}
+
 func (r *Repository) CreateAlias(ctx context.Context, alias *entity.Alias) error {
 	_, err := r.pool.Exec(ctx, `
 		INSERT INTO qralias_aliases (id, page_id, label, copy_value, deep_link_url, sort_order, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`, alias.ID, alias.PageID, alias.Label, alias.CopyValue, alias.DeepLinkURL, alias.SortOrder, alias.CreatedAt)
 	return err
+}
+
+func (r *Repository) ListAliasesByPageForUser(ctx context.Context, pageID string, userID string) ([]entity.Alias, error) {
+	rows, err := r.pool.Query(ctx, `
+		SELECT qa.id, qa.page_id, qa.label, qa.copy_value, qa.deep_link_url, qa.sort_order, qa.created_at
+		FROM qralias_aliases qa
+		INNER JOIN qralias_pages qp ON qp.id = qa.page_id
+		WHERE qa.page_id = $1 AND qp.user_id = $2
+		ORDER BY qa.sort_order ASC, qa.created_at ASC
+	`, pageID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	return scanAliases(rows)
+}
+
+func (r *Repository) UpdateAlias(ctx context.Context, pageID string, aliasID string, userID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error) {
+	var alias entity.Alias
+	err := r.pool.QueryRow(ctx, `
+		UPDATE qralias_aliases qa
+		SET label = $4,
+			copy_value = $5,
+			deep_link_url = $6,
+			sort_order = $7
+		FROM qralias_pages qp
+		WHERE qa.id = $1
+			AND qa.page_id = $2
+			AND qa.page_id = qp.id
+			AND qp.user_id = $3
+		RETURNING qa.id, qa.page_id, qa.label, qa.copy_value, qa.deep_link_url, qa.sort_order, qa.created_at
+	`, aliasID, pageID, userID, label, copyValue, deepLinkURL, sortOrder).Scan(&alias.ID, &alias.PageID, &alias.Label, &alias.CopyValue, &alias.DeepLinkURL, &alias.SortOrder, &alias.CreatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, entity.ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &alias, nil
+}
+
+func (r *Repository) DeleteAlias(ctx context.Context, pageID string, aliasID string, userID string) error {
+	tag, err := r.pool.Exec(ctx, `
+		DELETE FROM qralias_aliases qa
+		USING qralias_pages qp
+		WHERE qa.id = $1
+			AND qa.page_id = $2
+			AND qa.page_id = qp.id
+			AND qp.user_id = $3
+	`, aliasID, pageID, userID)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return entity.ErrNotFound
+	}
+	return nil
 }
 
 func (r *Repository) GetPublicPage(ctx context.Context, publicID string) (*entity.PublicPage, error) {
@@ -260,6 +332,18 @@ func scanPages(rows pgx.Rows) ([]entity.Page, error) {
 		pages = append(pages, page)
 	}
 	return pages, rows.Err()
+}
+
+func scanAliases(rows pgx.Rows) ([]entity.Alias, error) {
+	aliases := []entity.Alias{}
+	for rows.Next() {
+		var alias entity.Alias
+		if err := rows.Scan(&alias.ID, &alias.PageID, &alias.Label, &alias.CopyValue, &alias.DeepLinkURL, &alias.SortOrder, &alias.CreatedAt); err != nil {
+			return nil, err
+		}
+		aliases = append(aliases, alias)
+	}
+	return aliases, rows.Err()
 }
 
 const receiptSelectSQL = `

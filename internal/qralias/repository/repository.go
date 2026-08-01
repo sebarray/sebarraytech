@@ -15,7 +15,11 @@ type Repository interface {
 	GetPageByPublicID(ctx context.Context, publicID string) (*entity.Page, error)
 	UpdatePage(ctx context.Context, pageID string, userID string, title string, description string, whatsappPhone string) (*entity.Page, error)
 	UpdatePageLogo(ctx context.Context, pageID string, userID string, logoUploadID string) (*entity.Page, error)
+	DeletePage(ctx context.Context, pageID string, userID string) error
 	CreateAlias(ctx context.Context, alias *entity.Alias) error
+	ListAliasesByPageForUser(ctx context.Context, pageID string, userID string) ([]entity.Alias, error)
+	UpdateAlias(ctx context.Context, pageID string, aliasID string, userID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error)
+	DeleteAlias(ctx context.Context, pageID string, aliasID string, userID string) error
 	GetPublicPage(ctx context.Context, publicID string) (*entity.PublicPage, error)
 	CreateReceipt(ctx context.Context, receipt *entity.Receipt) error
 	GetReceipt(ctx context.Context, receiptID string) (*entity.Receipt, error)

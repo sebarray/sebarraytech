@@ -56,6 +56,33 @@ func TestUpdatePage(t *testing.T) {
 	}
 }
 
+func TestDeletePage(t *testing.T) {
+	repo := newFakeQRaliasRepo()
+	svc := New(repo)
+
+	repo.pages["page-1"] = entity.Page{ID: "page-1", UserID: "user-1", PublicID: "public-1", Title: "Alias", Active: true}
+	repo.pages["page-2"] = entity.Page{ID: "page-2", UserID: "user-2", PublicID: "public-2", Title: "Otro", Active: true}
+	repo.aliases = []entity.Alias{
+		{ID: "alias-1", PageID: "page-1", Label: "MP", CopyValue: "alias.mp"},
+		{ID: "alias-2", PageID: "page-2", Label: "Banco", CopyValue: "alias.banco"},
+	}
+
+	if err := svc.DeletePage(context.Background(), "user-1", "page-1"); err != nil {
+		t.Fatalf("DeletePage() error = %v", err)
+	}
+	if _, ok := repo.pages["page-1"]; ok {
+		t.Fatal("page-1 was not deleted")
+	}
+	if len(repo.aliases) != 1 || repo.aliases[0].ID != "alias-2" {
+		t.Fatalf("aliases = %+v, want only alias-2", repo.aliases)
+	}
+
+	err := svc.DeletePage(context.Background(), "user-1", "page-2")
+	if !errors.Is(err, entity.ErrNotFound) {
+		t.Fatalf("DeletePage() error = %v, want ErrNotFound", err)
+	}
+}
+
 func TestAddAliasRequiresOwnedPage(t *testing.T) {
 	repo := newFakeQRaliasRepo()
 	svc := New(repo)
@@ -64,6 +91,55 @@ func TestAddAliasRequiresOwnedPage(t *testing.T) {
 	_, err := svc.AddAlias(context.Background(), "user-1", "missing", "Alias", "alias.cuenta", "", 0)
 	if !errors.Is(err, entity.ErrNotFound) {
 		t.Fatalf("AddAlias() error = %v, want ErrNotFound", err)
+	}
+}
+
+func TestListUpdateAndDeleteAliases(t *testing.T) {
+	repo := newFakeQRaliasRepo()
+	svc := New(repo)
+
+	repo.pages["page-1"] = entity.Page{ID: "page-1", UserID: "user-1", PublicID: "public-1", Title: "Alias", Active: true}
+	repo.pages["page-2"] = entity.Page{ID: "page-2", UserID: "user-2", PublicID: "public-2", Title: "Otro", Active: true}
+	repo.aliases = []entity.Alias{
+		{ID: "alias-1", PageID: "page-1", Label: "MP", CopyValue: "alias.mp", SortOrder: 1},
+		{ID: "alias-2", PageID: "page-2", Label: "Banco", CopyValue: "alias.banco", SortOrder: 1},
+	}
+
+	aliases, err := svc.ListAliases(context.Background(), "user-1", "page-1")
+	if err != nil {
+		t.Fatalf("ListAliases() error = %v", err)
+	}
+	if len(aliases) != 1 || aliases[0].ID != "alias-1" {
+		t.Fatalf("aliases = %+v, want alias-1", aliases)
+	}
+
+	alias, err := svc.UpdateAlias(context.Background(), "user-1", "page-1", "alias-1", "  Mercado Pago ", " nuevo.alias ", " https://mp.example/pay ", 3)
+	if err != nil {
+		t.Fatalf("UpdateAlias() error = %v", err)
+	}
+	if alias.Label != "Mercado Pago" || alias.CopyValue != "nuevo.alias" || alias.DeepLinkURL != "https://mp.example/pay" || alias.SortOrder != 3 {
+		t.Fatalf("alias = %+v", alias)
+	}
+
+	_, err = svc.UpdateAlias(context.Background(), "user-1", "page-1", "alias-1", "", "nuevo.alias", "", 0)
+	if !errors.Is(err, entity.ErrInvalidInput) {
+		t.Fatalf("UpdateAlias() error = %v, want ErrInvalidInput", err)
+	}
+
+	_, err = svc.UpdateAlias(context.Background(), "user-1", "page-2", "alias-2", "Banco", "alias.banco", "", 0)
+	if !errors.Is(err, entity.ErrNotFound) {
+		t.Fatalf("UpdateAlias() error = %v, want ErrNotFound", err)
+	}
+
+	if err := svc.DeleteAlias(context.Background(), "user-1", "page-1", "alias-1"); err != nil {
+		t.Fatalf("DeleteAlias() error = %v", err)
+	}
+	aliases, err = svc.ListAliases(context.Background(), "user-1", "page-1")
+	if err != nil {
+		t.Fatalf("ListAliases() error = %v", err)
+	}
+	if len(aliases) != 0 {
+		t.Fatalf("aliases = %+v, want empty", aliases)
 	}
 }
 
@@ -198,6 +274,48 @@ func (r *fakeQRaliasRepo) CreateAlias(_ context.Context, alias *entity.Alias) er
 	return nil
 }
 
+func (r *fakeQRaliasRepo) ListAliasesByPageForUser(_ context.Context, pageID string, userID string) ([]entity.Alias, error) {
+	if _, err := r.GetPageByIDForUser(context.Background(), pageID, userID); err != nil {
+		return nil, err
+	}
+	aliases := []entity.Alias{}
+	for _, alias := range r.aliases {
+		if alias.PageID == pageID {
+			aliases = append(aliases, alias)
+		}
+	}
+	return aliases, nil
+}
+
+func (r *fakeQRaliasRepo) UpdateAlias(_ context.Context, pageID string, aliasID string, userID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error) {
+	if _, err := r.GetPageByIDForUser(context.Background(), pageID, userID); err != nil {
+		return nil, err
+	}
+	for i := range r.aliases {
+		if r.aliases[i].ID == aliasID && r.aliases[i].PageID == pageID {
+			r.aliases[i].Label = label
+			r.aliases[i].CopyValue = copyValue
+			r.aliases[i].DeepLinkURL = deepLinkURL
+			r.aliases[i].SortOrder = sortOrder
+			return &r.aliases[i], nil
+		}
+	}
+	return nil, entity.ErrNotFound
+}
+
+func (r *fakeQRaliasRepo) DeleteAlias(_ context.Context, pageID string, aliasID string, userID string) error {
+	if _, err := r.GetPageByIDForUser(context.Background(), pageID, userID); err != nil {
+		return err
+	}
+	for i := range r.aliases {
+		if r.aliases[i].ID == aliasID && r.aliases[i].PageID == pageID {
+			r.aliases = append(r.aliases[:i], r.aliases[i+1:]...)
+			return nil
+		}
+	}
+	return entity.ErrNotFound
+}
+
 func (r *fakeQRaliasRepo) UpdatePage(_ context.Context, pageID string, userID string, title string, description string, whatsappPhone string) (*entity.Page, error) {
 	page, ok := r.pages[pageID]
 	if !ok || page.UserID != userID {
@@ -208,6 +326,27 @@ func (r *fakeQRaliasRepo) UpdatePage(_ context.Context, pageID string, userID st
 	page.WhatsappPhone = whatsappPhone
 	r.pages[pageID] = page
 	return &page, nil
+}
+
+func (r *fakeQRaliasRepo) DeletePage(_ context.Context, pageID string, userID string) error {
+	page, ok := r.pages[pageID]
+	if !ok || page.UserID != userID {
+		return entity.ErrNotFound
+	}
+	delete(r.pages, pageID)
+	aliases := r.aliases[:0]
+	for _, alias := range r.aliases {
+		if alias.PageID != pageID {
+			aliases = append(aliases, alias)
+		}
+	}
+	r.aliases = aliases
+	for receiptID, receipt := range r.receipts {
+		if receipt.PageID == pageID {
+			delete(r.receipts, receiptID)
+		}
+	}
+	return nil
 }
 
 func (r *fakeQRaliasRepo) UpdatePageLogo(_ context.Context, pageID string, userID string, logoUploadID string) (*entity.Page, error) {
@@ -223,7 +362,13 @@ func (r *fakeQRaliasRepo) UpdatePageLogo(_ context.Context, pageID string, userI
 func (r *fakeQRaliasRepo) GetPublicPage(_ context.Context, publicID string) (*entity.PublicPage, error) {
 	for _, page := range r.pages {
 		if page.PublicID == publicID && page.Active {
-			return &entity.PublicPage{Page: page, Aliases: r.aliases}, nil
+			aliases := []entity.Alias{}
+			for _, alias := range r.aliases {
+				if alias.PageID == page.ID {
+					aliases = append(aliases, alias)
+				}
+			}
+			return &entity.PublicPage{Page: page, Aliases: aliases}, nil
 		}
 	}
 	return nil, entity.ErrNotFound

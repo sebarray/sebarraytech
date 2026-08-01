@@ -1,7 +1,7 @@
 import type React from "react";
 import { useEffect, useMemo, useState } from "react";
 import QRCode from "qrcode";
-import { Copy, Download, ExternalLink, Link2, Phone, Plus, Printer, QrCode, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
+import { Copy, Download, ExternalLink, Link2, Pencil, Phone, Plus, Printer, QrCode, RefreshCw, Save, Trash2, Upload, X } from "lucide-react";
 import { apiRequest, authHeaders } from "../lib/api";
 import { absoluteURL, copyTextToClipboard, formatBytes } from "../lib/utils";
 import { Actor, Alias, ProcessedImage, QRPage, Receipt } from "../lib/types";
@@ -14,6 +14,21 @@ import { Textarea } from "../components/ui/textarea";
 import { DashboardShell, EmptyState, FormMessage, LoadingState, PageHeader } from "../components/AppChrome";
 
 type Message = { text: string; tone: "error" | "success" | "muted" };
+type AliasDraft = {
+  id: string;
+  label: string;
+  copyValue: string;
+  deepLinkURL: string;
+  sortOrder: string;
+};
+
+const emptyAliasDraft: AliasDraft = {
+  id: "",
+  label: "",
+  copyValue: "",
+  deepLinkURL: "",
+  sortOrder: "0"
+};
 
 export function QRAliasDashboard() {
   const token = localStorage.getItem("qralias:token") || "";
@@ -27,6 +42,9 @@ export function QRAliasDashboard() {
   const [qrMessage, setQRMessage] = useState<Message>({ text: "", tone: "muted" });
   const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [receiptMessage, setReceiptMessage] = useState<Message>({ text: "", tone: "muted" });
+  const [aliases, setAliases] = useState<Alias[]>([]);
+  const [aliasesLoading, setAliasesLoading] = useState(false);
+  const [aliasDraft, setAliasDraft] = useState<AliasDraft>(emptyAliasDraft);
 
   const selectedPage = useMemo(
     () => pages.find((page) => page.id === selectedPageID) || pages[0] || null,
@@ -51,7 +69,7 @@ export function QRAliasDashboard() {
       setActor(me);
       setPages(data.pages || []);
       setReceipts(receiptData.receipts || []);
-      setSelectedPageID((current) => current || data.pages?.[0]?.id || "");
+      setSelectedPageID((current) => (data.pages?.some((page) => page.id === current) ? current : data.pages?.[0]?.id || ""));
     } catch {
       logout();
     } finally {
@@ -59,9 +77,32 @@ export function QRAliasDashboard() {
     }
   }
 
+  async function loadAliases(pageID: string) {
+    if (!pageID) {
+      setAliases([]);
+      return;
+    }
+    setAliasesLoading(true);
+    try {
+      const data = await apiRequest<{ aliases: Alias[] }>(`/qralias/api/user/pages/${pageID}/aliases`, token);
+      setAliases(sortAliases(data.aliases || []));
+    } catch {
+      setAliases([]);
+      setMessage({ text: "No pudimos cargar los alias de la pagina.", tone: "error" });
+    } finally {
+      setAliasesLoading(false);
+    }
+  }
+
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    if (loading) return;
+    setAliasDraft(emptyAliasDraft);
+    void loadAliases(selectedPage?.id || "");
+  }, [selectedPage?.id, loading]);
 
   async function createPage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -117,33 +158,102 @@ export function QRAliasDashboard() {
     }
   }
 
-  async function addAlias(event: React.FormEvent<HTMLFormElement>) {
+  async function saveAlias(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selectedPage) {
       setMessage({ text: "Primero crea una pagina.", tone: "error" });
       return;
     }
-    const form = event.currentTarget;
-    const data = new FormData(form);
+    const isEditing = Boolean(aliasDraft.id);
     setMessage({ text: "", tone: "muted" });
-    setBusyAction("add-alias");
+    setBusyAction("save-alias");
     try {
-      await apiRequest<Alias>(`/qralias/api/user/pages/${selectedPage.id}/aliases`, token, {
-        method: "POST",
-        body: JSON.stringify({
-          label: String(data.get("label") || "").trim(),
-          copy_value: String(data.get("copy_value") || "").trim(),
-          deep_link_url: String(data.get("deep_link_url") || "").trim(),
-          sort_order: Number(data.get("sort_order") || 0)
-        })
-      });
-      form.reset();
-      setMessage({ text: "Alias agregado. Abrir la pagina publica para verlo.", tone: "success" });
+      const alias = await apiRequest<Alias>(
+        isEditing
+          ? `/qralias/api/user/pages/${selectedPage.id}/aliases/${aliasDraft.id}`
+          : `/qralias/api/user/pages/${selectedPage.id}/aliases`,
+        token,
+        {
+          method: isEditing ? "PUT" : "POST",
+          body: JSON.stringify({
+            label: aliasDraft.label.trim(),
+            copy_value: aliasDraft.copyValue.trim(),
+            deep_link_url: aliasDraft.deepLinkURL.trim(),
+            sort_order: Number(aliasDraft.sortOrder || 0)
+          })
+        }
+      );
+      setAliases((current) => sortAliases(isEditing ? current.map((item) => (item.id === alias.id ? alias : item)) : [...current, alias]));
+      setAliasDraft(emptyAliasDraft);
+      setMessage({ text: isEditing ? "Alias actualizado." : "Alias agregado.", tone: "success" });
     } catch {
-      setMessage({ text: "No pudimos agregar el alias.", tone: "error" });
+      setMessage({ text: isEditing ? "No pudimos actualizar el alias." : "No pudimos agregar el alias.", tone: "error" });
     } finally {
       setBusyAction("");
     }
+  }
+
+  async function deletePage(pageID: string) {
+    const page = pages.find((item) => item.id === pageID);
+    if (!window.confirm(`Eliminar la pagina "${page?.title || "seleccionada"}"? Tambien se borraran sus alias.`)) return;
+    setBusyAction(`delete-page-${pageID}`);
+    setMessage({ text: "", tone: "muted" });
+    try {
+      await apiRequest(`/qralias/api/user/pages/${pageID}`, token, { method: "DELETE" });
+      const nextPages = pages.filter((item) => item.id !== pageID);
+      setPages(nextPages);
+      setSelectedPageID((current) => (current === pageID ? nextPages[0]?.id || "" : current));
+      setReceipts((current) => current.filter((receipt) => receipt.page_id !== pageID));
+      if (selectedPage?.id === pageID) {
+        setAliases([]);
+        setAliasDraft(emptyAliasDraft);
+      }
+      setQRPage((current) => (current?.id === pageID ? null : current));
+      setMessage({ text: "Pagina eliminada.", tone: "success" });
+    } catch {
+      setMessage({ text: "No pudimos eliminar la pagina.", tone: "error" });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  async function deleteAlias(alias: Alias) {
+    if (!selectedPage) return;
+    if (!window.confirm(`Eliminar el alias "${alias.label}"?`)) return;
+    setBusyAction(`delete-alias-${alias.id}`);
+    setMessage({ text: "", tone: "muted" });
+    try {
+      await apiRequest(`/qralias/api/user/pages/${selectedPage.id}/aliases/${alias.id}`, token, { method: "DELETE" });
+      setAliases((current) => current.filter((item) => item.id !== alias.id));
+      if (aliasDraft.id === alias.id) {
+        setAliasDraft(emptyAliasDraft);
+      }
+      setMessage({ text: "Alias eliminado.", tone: "success" });
+    } catch {
+      setMessage({ text: "No pudimos eliminar el alias.", tone: "error" });
+    } finally {
+      setBusyAction("");
+    }
+  }
+
+  function editAlias(alias: Alias) {
+    setAliasDraft({
+      id: alias.id,
+      label: alias.label,
+      copyValue: alias.copy_value,
+      deepLinkURL: alias.deep_link_url || "",
+      sortOrder: String(alias.sort_order || 0)
+    });
+    requestAnimationFrame(() => {
+      document.getElementById("alias-form-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }
+
+  function selectPageForEdit(pageID: string) {
+    setSelectedPageID(pageID);
+    requestAnimationFrame(() => {
+      document.getElementById("edit-page-title")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   }
 
   function replacePage(updatedPage: QRPage) {
@@ -287,7 +397,7 @@ export function QRAliasDashboard() {
           {selectedPage ? (
             <Card>
               <CardHeader>
-                <CardTitle>Editar pagina</CardTitle>
+                <CardTitle id="edit-page-title">Editar pagina</CardTitle>
                 <CardDescription>Cambia nombre, descripcion y WhatsApp de comprobantes sin cambiar el QR.</CardDescription>
               </CardHeader>
               <CardContent>
@@ -336,17 +446,18 @@ export function QRAliasDashboard() {
 
           <Card>
             <CardHeader>
-              <CardTitle>Nuevo alias</CardTitle>
-              <CardDescription>Se agrega a la pagina seleccionada.</CardDescription>
+              <CardTitle id="alias-form-title">{aliasDraft.id ? "Editar alias" : "Nuevo alias"}</CardTitle>
+              <CardDescription>{aliasDraft.id ? "Actualiza el alias seleccionado." : "Se agrega a la pagina seleccionada."}</CardDescription>
             </CardHeader>
             <CardContent>
-              <form className="space-y-4" onSubmit={addAlias}>
+              <form className="space-y-4" onSubmit={saveAlias}>
                 <div className="space-y-2">
                   <Label htmlFor="page_id">Pagina</Label>
                   <select
                     id="page_id"
                     className="flex h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
                     value={selectedPage?.id || ""}
+                    disabled={Boolean(aliasDraft.id)}
                     onChange={(event) => setSelectedPageID(event.target.value)}
                   >
                     {pages.map((page) => (
@@ -358,23 +469,61 @@ export function QRAliasDashboard() {
                   <Label htmlFor="label">
                     Etiqueta <span className="text-destructive">*</span><span className="sr-only"> requerido</span>
                   </Label>
-                  <Input id="label" name="label" required placeholder="Mercado Pago" />
+                  <Input
+                    id="label"
+                    name="label"
+                    required
+                    value={aliasDraft.label}
+                    onChange={(event) => setAliasDraft({ ...aliasDraft, label: event.target.value })}
+                    placeholder="Mercado Pago"
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="copy_value">
                     Valor a copiar <span className="text-destructive">*</span><span className="sr-only"> requerido</span>
                   </Label>
-                  <Input id="copy_value" name="copy_value" required placeholder="mi.alias.mp" />
+                  <Input
+                    id="copy_value"
+                    name="copy_value"
+                    required
+                    value={aliasDraft.copyValue}
+                    onChange={(event) => setAliasDraft({ ...aliasDraft, copyValue: event.target.value })}
+                    placeholder="mi.alias.mp"
+                  />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="deep_link_url">Link banco/billetera</Label>
-                  <Input id="deep_link_url" name="deep_link_url" type="url" placeholder="https://..." />
+                  <Input
+                    id="deep_link_url"
+                    name="deep_link_url"
+                    type="url"
+                    value={aliasDraft.deepLinkURL}
+                    onChange={(event) => setAliasDraft({ ...aliasDraft, deepLinkURL: event.target.value })}
+                    placeholder="https://..."
+                  />
                 </div>
-                <input type="hidden" name="sort_order" value="0" />
-                <Button className="w-full" disabled={!selectedPage || busyAction === "add-alias"} aria-busy={busyAction === "add-alias"}>
-                  <Plus className="h-4 w-4" aria-hidden="true" />
-                  {busyAction === "add-alias" ? "Agregando..." : "Agregar alias"}
-                </Button>
+                <div className="space-y-2">
+                  <Label htmlFor="sort_order">Orden</Label>
+                  <Input
+                    id="sort_order"
+                    name="sort_order"
+                    inputMode="numeric"
+                    value={aliasDraft.sortOrder}
+                    onChange={(event) => setAliasDraft({ ...aliasDraft, sortOrder: event.target.value })}
+                    placeholder="0"
+                  />
+                </div>
+                <div className="grid gap-2">
+                  <Button className="w-full" disabled={!selectedPage || busyAction === "save-alias"} aria-busy={busyAction === "save-alias"}>
+                    {aliasDraft.id ? <Save className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
+                    {busyAction === "save-alias" ? "Guardando..." : aliasDraft.id ? "Guardar alias" : "Agregar alias"}
+                  </Button>
+                  {aliasDraft.id ? (
+                    <Button type="button" variant="outline" onClick={() => setAliasDraft(emptyAliasDraft)}>
+                      Cancelar edicion
+                    </Button>
+                  ) : null}
+                </div>
               </form>
             </CardContent>
           </Card>
@@ -410,6 +559,10 @@ export function QRAliasDashboard() {
                           <p className="mt-3 break-all font-mono text-xs text-muted-foreground">{absoluteURL(href)}</p>
                         </div>
                         <div className="flex flex-wrap gap-2">
+                          <Button variant="outline" size="sm" onClick={() => selectPageForEdit(page.id)}>
+                            <Pencil className="h-4 w-4" aria-hidden="true" />
+                            Editar
+                          </Button>
                           <Button variant="outline" size="sm" onClick={() => {
                             setQRPage(page);
                             setQRMessage({ text: "", tone: "muted" });
@@ -427,6 +580,15 @@ export function QRAliasDashboard() {
                             <Copy className="h-4 w-4" aria-hidden="true" />
                             Copiar
                           </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            disabled={busyAction === `delete-page-${page.id}`}
+                            onClick={() => void deletePage(page.id)}
+                          >
+                            <Trash2 className="h-4 w-4" aria-hidden="true" />
+                            Eliminar
+                          </Button>
                         </div>
                       </div>
                     </article>
@@ -438,6 +600,67 @@ export function QRAliasDashboard() {
                 title="Todavia no creaste paginas."
                 description="Crea una pagina para empezar a agregar alias y compartir un QR estable."
                 action={<Link2 className="mx-auto h-5 w-5 text-primary" aria-hidden="true" />}
+              />
+            )}
+          </section>
+
+          <section aria-labelledby="aliases-title">
+            <div className="mb-4 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="aliases-title" className="font-display text-2xl font-semibold">Alias</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {selectedPage ? `Pagina seleccionada: ${selectedPage.title}` : "Selecciona una pagina para ver sus alias."}
+                </p>
+              </div>
+              <Badge variant="outline">{aliases.length} cargados</Badge>
+            </div>
+            {loading || aliasesLoading ? (
+              <LoadingState label="Cargando alias" />
+            ) : !selectedPage ? (
+              <EmptyState title="Selecciona una pagina." description="Los alias se administran por pagina." />
+            ) : aliases.length ? (
+              <div className="space-y-3">
+                {aliases.map((alias) => (
+                  <article key={alias.id} className="surface-panel p-5">
+                    <div className="flex flex-col justify-between gap-4 md:flex-row md:items-center">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-display text-lg font-semibold">{alias.label}</h3>
+                          <Badge variant="outline">Orden {alias.sort_order}</Badge>
+                        </div>
+                        <p className="mt-2 break-all font-mono text-sm text-muted-foreground">{alias.copy_value}</p>
+                        {alias.deep_link_url ? (
+                          <a className="mt-2 inline-flex items-center gap-1 break-all text-sm font-semibold text-primary" href={alias.deep_link_url} target="_blank" rel="noreferrer">
+                            Link de pago
+                            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <p className="mt-2 text-sm text-muted-foreground">Sin link banco/billetera</p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button variant="outline" size="sm" onClick={() => editAlias(alias)}>
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
+                          Editar
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busyAction === `delete-alias-${alias.id}`}
+                          onClick={() => void deleteAlias(alias)}
+                        >
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          Eliminar
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="Todavia no hay alias cargados."
+                description="Agrega el primero desde el formulario de alias."
               />
             )}
           </section>
@@ -641,6 +864,10 @@ function QRCodeModal({
       </section>
     </div>
   );
+}
+
+function sortAliases(aliases: Alias[]) {
+  return [...aliases].sort((a, b) => a.sort_order - b.sort_order);
 }
 
 function formatDateTime(value: string) {

@@ -53,7 +53,12 @@ POST /qralias/api/auth/login
 GET  /qralias/api/user/me
 POST /qralias/api/user/pages
 GET  /qralias/api/user/pages
+PUT  /qralias/api/user/pages/{pageID}
+DELETE /qralias/api/user/pages/{pageID}
+GET  /qralias/api/user/pages/{pageID}/aliases
 POST /qralias/api/user/pages/{pageID}/aliases
+PUT  /qralias/api/user/pages/{pageID}/aliases/{aliasID}
+DELETE /qralias/api/user/pages/{pageID}/aliases/{aliasID}
 GET  /qralias/api/admin/pages
 
 POST /menu/api/auth/register

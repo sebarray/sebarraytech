@@ -20,7 +20,11 @@ type Service interface {
 	GetPageByPublicID(ctx context.Context, publicID string) (*entity.Page, error)
 	UpdatePage(ctx context.Context, userID string, pageID string, title string, description string, whatsappPhone string) (*entity.Page, error)
 	UpdatePageLogo(ctx context.Context, userID string, pageID string, logoUploadID string) (*entity.Page, error)
+	DeletePage(ctx context.Context, userID string, pageID string) error
 	AddAlias(ctx context.Context, userID string, pageID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error)
+	ListAliases(ctx context.Context, userID string, pageID string) ([]entity.Alias, error)
+	UpdateAlias(ctx context.Context, userID string, pageID string, aliasID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error)
+	DeleteAlias(ctx context.Context, userID string, pageID string, aliasID string) error
 	GetPublicPage(ctx context.Context, publicID string) (*entity.PublicPage, error)
 	CreateReceipt(ctx context.Context, userID string, pageID string, uploadID string) (*entity.Receipt, error)
 	ListReceipts(ctx context.Context, userID string) ([]entity.Receipt, error)
@@ -132,7 +136,18 @@ func (s *QRaliasService) UpdatePageLogo(ctx context.Context, userID string, page
 	return s.repo.UpdatePageLogo(ctx, pageID, userID, logoUploadID)
 }
 
+func (s *QRaliasService) DeletePage(ctx context.Context, userID string, pageID string) error {
+	userID = strings.TrimSpace(userID)
+	pageID = strings.TrimSpace(pageID)
+	if userID == "" || pageID == "" {
+		return entity.ErrInvalidInput
+	}
+	return s.repo.DeletePage(ctx, pageID, userID)
+}
+
 func (s *QRaliasService) AddAlias(ctx context.Context, userID string, pageID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error) {
+	userID = strings.TrimSpace(userID)
+	pageID = strings.TrimSpace(pageID)
 	label = strings.TrimSpace(label)
 	copyValue = strings.TrimSpace(copyValue)
 	deepLinkURL = strings.TrimSpace(deepLinkURL)
@@ -158,6 +173,41 @@ func (s *QRaliasService) AddAlias(ctx context.Context, userID string, pageID str
 		return nil, err
 	}
 	return alias, nil
+}
+
+func (s *QRaliasService) ListAliases(ctx context.Context, userID string, pageID string) ([]entity.Alias, error) {
+	userID = strings.TrimSpace(userID)
+	pageID = strings.TrimSpace(pageID)
+	if userID == "" || pageID == "" {
+		return nil, entity.ErrInvalidInput
+	}
+	if _, err := s.repo.GetPageByIDForUser(ctx, pageID, userID); err != nil {
+		return nil, err
+	}
+	return s.repo.ListAliasesByPageForUser(ctx, pageID, userID)
+}
+
+func (s *QRaliasService) UpdateAlias(ctx context.Context, userID string, pageID string, aliasID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error) {
+	userID = strings.TrimSpace(userID)
+	pageID = strings.TrimSpace(pageID)
+	aliasID = strings.TrimSpace(aliasID)
+	label = strings.TrimSpace(label)
+	copyValue = strings.TrimSpace(copyValue)
+	deepLinkURL = strings.TrimSpace(deepLinkURL)
+	if userID == "" || pageID == "" || aliasID == "" || label == "" || copyValue == "" {
+		return nil, entity.ErrInvalidInput
+	}
+	return s.repo.UpdateAlias(ctx, pageID, aliasID, userID, label, copyValue, deepLinkURL, sortOrder)
+}
+
+func (s *QRaliasService) DeleteAlias(ctx context.Context, userID string, pageID string, aliasID string) error {
+	userID = strings.TrimSpace(userID)
+	pageID = strings.TrimSpace(pageID)
+	aliasID = strings.TrimSpace(aliasID)
+	if userID == "" || pageID == "" || aliasID == "" {
+		return entity.ErrInvalidInput
+	}
+	return s.repo.DeleteAlias(ctx, pageID, aliasID, userID)
 }
 
 func (s *QRaliasService) GetPublicPage(ctx context.Context, publicID string) (*entity.PublicPage, error) {

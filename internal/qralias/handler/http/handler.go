@@ -24,7 +24,11 @@ type QRaliasService interface {
 	GetPageByPublicID(ctx context.Context, publicID string) (*entity.Page, error)
 	UpdatePage(ctx context.Context, userID string, pageID string, title string, description string, whatsappPhone string) (*entity.Page, error)
 	UpdatePageLogo(ctx context.Context, userID string, pageID string, logoUploadID string) (*entity.Page, error)
+	DeletePage(ctx context.Context, userID string, pageID string) error
 	AddAlias(ctx context.Context, userID string, pageID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error)
+	ListAliases(ctx context.Context, userID string, pageID string) ([]entity.Alias, error)
+	UpdateAlias(ctx context.Context, userID string, pageID string, aliasID string, label string, copyValue string, deepLinkURL string, sortOrder int) (*entity.Alias, error)
+	DeleteAlias(ctx context.Context, userID string, pageID string, aliasID string) error
 	GetPublicPage(ctx context.Context, publicID string) (*entity.PublicPage, error)
 	CreateReceipt(ctx context.Context, userID string, pageID string, uploadID string) (*entity.Receipt, error)
 	ListReceipts(ctx context.Context, userID string) ([]entity.Receipt, error)
@@ -73,7 +77,11 @@ func (h *Handler) RegisterRoutes(mux *nethttp.ServeMux) {
 	mux.HandleFunc("GET /qralias/api/user/pages", h.listPages)
 	mux.HandleFunc("PUT /qralias/api/user/pages/{pageID}", h.updatePage)
 	mux.HandleFunc("PUT /qralias/api/user/pages/{pageID}/logo", h.updatePageLogo)
+	mux.HandleFunc("DELETE /qralias/api/user/pages/{pageID}", h.deletePage)
+	mux.HandleFunc("GET /qralias/api/user/pages/{pageID}/aliases", h.listAliases)
 	mux.HandleFunc("POST /qralias/api/user/pages/{pageID}/aliases", h.addAlias)
+	mux.HandleFunc("PUT /qralias/api/user/pages/{pageID}/aliases/{aliasID}", h.updateAlias)
+	mux.HandleFunc("DELETE /qralias/api/user/pages/{pageID}/aliases/{aliasID}", h.deleteAlias)
 	mux.HandleFunc("POST /qralias/api/user/uploads/images", h.createImageUpload)
 	mux.HandleFunc("PUT /qralias/api/user/uploads/images/{uploadID}/object", h.uploadImageObject)
 	mux.HandleFunc("POST /qralias/api/user/uploads/images/{uploadID}/complete", h.completeImageUpload)
@@ -221,11 +229,40 @@ func (h *Handler) updatePageLogo(w nethttp.ResponseWriter, r *nethttp.Request) {
 	httpx.WriteJSON(w, nethttp.StatusOK, withPageImageURL(page))
 }
 
+func (h *Handler) deletePage(w nethttp.ResponseWriter, r *nethttp.Request) {
+	user, ok := h.userFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	if err := h.service.DeletePage(r.Context(), user.ID, r.PathValue("pageID")); err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	w.WriteHeader(nethttp.StatusNoContent)
+}
+
 type addAliasRequest struct {
 	Label       string `json:"label"`
 	CopyValue   string `json:"copy_value"`
 	DeepLinkURL string `json:"deep_link_url"`
 	SortOrder   int    `json:"sort_order"`
+}
+
+func (h *Handler) listAliases(w nethttp.ResponseWriter, r *nethttp.Request) {
+	user, ok := h.userFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	aliases, err := h.service.ListAliases(r.Context(), user.ID, r.PathValue("pageID"))
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusOK, map[string]any{"aliases": aliases})
 }
 
 func (h *Handler) addAlias(w nethttp.ResponseWriter, r *nethttp.Request) {
@@ -247,6 +284,41 @@ func (h *Handler) addAlias(w nethttp.ResponseWriter, r *nethttp.Request) {
 	}
 
 	httpx.WriteJSON(w, nethttp.StatusCreated, alias)
+}
+
+func (h *Handler) updateAlias(w nethttp.ResponseWriter, r *nethttp.Request) {
+	user, ok := h.userFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	var req addAliasRequest
+	if err := httpx.DecodeJSON(r, &req); err != nil {
+		httpx.WriteError(w, nethttp.StatusBadRequest, "invalid_request_body")
+		return
+	}
+
+	alias, err := h.service.UpdateAlias(r.Context(), user.ID, r.PathValue("pageID"), r.PathValue("aliasID"), req.Label, req.CopyValue, req.DeepLinkURL, req.SortOrder)
+	if err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	httpx.WriteJSON(w, nethttp.StatusOK, alias)
+}
+
+func (h *Handler) deleteAlias(w nethttp.ResponseWriter, r *nethttp.Request) {
+	user, ok := h.userFromRequest(w, r)
+	if !ok {
+		return
+	}
+
+	if err := h.service.DeleteAlias(r.Context(), user.ID, r.PathValue("pageID"), r.PathValue("aliasID")); err != nil {
+		h.writeError(w, err)
+		return
+	}
+
+	w.WriteHeader(nethttp.StatusNoContent)
 }
 
 func (h *Handler) createImageUpload(w nethttp.ResponseWriter, r *nethttp.Request) {

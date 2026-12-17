@@ -72,6 +72,7 @@ func main() {
 	go receiptCleanupWorker(rootCtx, logger, qraliasModule.Service)
 
 	mux := http.NewServeMux()
+	web.RegisterDespojo(mux)
 	mux.Handle("GET /static/", http.StripPrefix("/static/", renderer.StaticHandler()))
 	mux.HandleFunc("GET /healthz", healthz)
 

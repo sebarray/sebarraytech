@@ -9,7 +9,7 @@ import (
 	"net/http"
 )
 
-//go:embed templates/*.html static
+//go:embed templates/*.html static despojo
 var assets embed.FS
 
 type Renderer struct {
@@ -43,6 +43,15 @@ func (r *Renderer) StaticHandler() http.Handler {
 		return http.NotFoundHandler()
 	}
 	return http.FileServer(http.FS(staticFS))
+}
+
+func RegisterDespojo(mux *http.ServeMux) {
+	files, err := fs.Sub(assets, "despojo")
+	if err != nil {
+		panic(err)
+	}
+	const prefix = "/zeze/despojo/"
+	mux.Handle("GET "+prefix, http.StripPrefix(prefix, http.FileServerFS(files)))
 }
 
 func money(cents int) string {
